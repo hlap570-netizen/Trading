@@ -99,6 +99,7 @@ function App() {
   const [side, setSide] = useState<OrderSide>("buy");
   const [quantity, setQuantity] = useState("1");
   const [notice, setNotice] = useState("");
+  const [tradeTicketOpen, setTradeTicketOpen] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [authError, setAuthError] = useState("");
   const [accountOwnerId, setAccountOwnerId] = useState<string | null>(null);
@@ -106,6 +107,15 @@ function App() {
   const [accountReload, setAccountReload] = useState(0);
   const [legacyAccountOwnerId, setLegacyAccountOwnerId] = useState<string | null>(null);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    if (!tradeTicketOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setTradeTicketOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [tradeTicketOpen]);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
@@ -294,6 +304,7 @@ function App() {
     }
 
     setAccount(result.account);
+    setTradeTicketOpen(false);
     setNotice(
       `${side === "buy" ? "Bought" : "Sold"} ${formatQuantity(result.order.quantity)} ${selectedAsset.symbol} at ${formatPrice(result.order.price, selectedAsset.symbol)}.`,
     );
@@ -377,6 +388,15 @@ function App() {
                     </select>
                   </label>
                   <span className="live-label"><span className="status-dot" />TRADINGVIEW</span>
+                  <button
+                    className="place-trade-button"
+                    type="button"
+                    aria-expanded={tradeTicketOpen}
+                    aria-controls="trade-ticket"
+                    onClick={() => setTradeTicketOpen(true)}
+                  >
+                    Place trade
+                  </button>
                 </div>
               </div>
               <div className="market-content">
@@ -385,17 +405,29 @@ function App() {
               <p className="market-disclaimer">Chart data is provided by TradingView and may be delayed. Watchlist and paper-order prices are fixed demo values; no real orders are placed.</p>
             </article>
 
-            <TradeTicket
-              account={visibleAccount}
-              isAuthenticated={Boolean(user)}
-              asset={selectedAsset}
-              side={side}
-              quantity={quantity}
-              onSideChange={(nextSide) => { setSide(nextSide); setNotice(""); }}
-              onQuantityChange={setQuantity}
-              onSubmit={submitOrder}
-            />
           </section>
+
+          {tradeTicketOpen && (
+            <>
+              <button
+                className="trade-drawer-backdrop"
+                type="button"
+                aria-label="Close place trade panel"
+                onClick={() => setTradeTicketOpen(false)}
+              />
+              <TradeTicket
+                account={visibleAccount}
+                isAuthenticated={Boolean(user)}
+                asset={selectedAsset}
+                side={side}
+                quantity={quantity}
+                onSideChange={(nextSide) => { setSide(nextSide); setNotice(""); }}
+                onQuantityChange={setQuantity}
+                onSubmit={submitOrder}
+                onClose={() => setTradeTicketOpen(false)}
+              />
+            </>
+          )}
 
           <section className="metrics-grid" aria-label="Portfolio summary">
             <article className="metric-card balance-card">
@@ -567,6 +599,7 @@ function TradeTicket({
   onSideChange,
   onQuantityChange,
   onSubmit,
+  onClose,
 }: {
   account: Account;
   isAuthenticated: boolean;
@@ -576,16 +609,17 @@ function TradeTicket({
   onSideChange: (side: OrderSide) => void;
   onQuantityChange: (quantity: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onClose: () => void;
 }) {
   const numericQuantity = Number(quantity);
   const orderTotal = Number.isFinite(numericQuantity) ? asset.price * numericQuantity : 0;
   const heldQuantity = account.positions.find((position) => position.symbol === asset.symbol)?.quantity ?? 0;
 
   return (
-    <article className="panel ticket-panel">
+    <aside className="panel ticket-panel trade-ticket-drawer" id="trade-ticket" aria-label="Place a trade">
       <div className="panel-header ticket-heading">
         <div><h2>Place a trade</h2><p>Paper orders fill at demo price</p></div>
-        <span className="ticket-icon">↕</span>
+        <button className="ticket-close" type="button" aria-label="Close place trade panel" onClick={onClose}>×</button>
       </div>
       <form onSubmit={onSubmit}>
         <div className="side-toggle" role="group" aria-label="Order side">
@@ -620,7 +654,7 @@ function TradeTicket({
         <button className={`submit-trade ${side}`} type="submit">{isAuthenticated ? `${side === "buy" ? "Buy" : "Sell"} ${asset.symbol}` : "Sign in to trade"}<span>→</span></button>
         <p className="ticket-disclaimer">Demo execution only. This will not place a real order.</p>
       </form>
-    </article>
+    </aside>
   );
 }
 
