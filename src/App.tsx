@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import type { User } from "@supabase/supabase-js";
+import AuthPanel from "./AuthPanel";
+import { getSupabaseClient, isSupabaseConfigured, serializeAccount } from "./supabase";
 import {
   assets,
   createAccount,
@@ -13,6 +16,8 @@ import {
 } from "./trading";
 
 const storageKey = "northstar-paper-account";
+const accountLoadMessage =
+  "Your paper account could not be loaded from Supabase. Confirm the paper_accounts migration has been applied, then try again.";
 
 function isAccount(value: unknown): value is Account {
   if (!value || typeof value !== "object") return false;
@@ -44,19 +49,20 @@ function isAccount(value: unknown): value is Account {
   );
 }
 
-function readSavedAccount(): { account: Account; warning: string } {
+function readSavedAccount(key = storageKey): { account: Account; warning: string; found: boolean } {
   try {
-    const stored = window.localStorage.getItem(storageKey);
-    if (!stored) return { account: createAccount(), warning: "" };
+    const stored = window.localStorage.getItem(key);
+    if (!stored) return { account: createAccount(), warning: "", found: false };
 
     const account: unknown = JSON.parse(stored);
     if (!isAccount(account)) throw new Error("Saved account data has an unexpected format.");
-    return { account, warning: "" };
+    return { account, warning: "", found: true };
   } catch (error) {
     console.error("Could not load the saved paper-trading account.", error);
     return {
       account: createAccount(),
       warning: "Saved account data could not be loaded. A fresh demo account is being used.",
+      found: false,
     };
   }
 }
@@ -85,13 +91,154 @@ function formatQuantity(value: number): string {
 }
 
 function App() {
-  const [savedAccount] = useState(readSavedAccount);
-  const [account, setAccount] = useState(savedAccount.account);
-  const [storageWarning, setStorageWarning] = useState(savedAccount.warning);
+  const [account, setAccount] = useState<Account>(createAccount);
+  const [storageWarning, setStorageWarning] = useState("");
   const [selectedSymbol, setSelectedSymbol] = useState(assets[0].symbol);
   const [side, setSide] = useState<OrderSide>("buy");
   const [quantity, setQuantity] = useState("1");
   const [notice, setNotice] = useState("");
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [accountOwnerId, setAccountOwnerId] = useState<string | null>(null);
+  const [accountLoadError, setAccountLoadError] = useState("");
+  const [accountReload, setAccountReload] = useState(0);
+  const [legacyAccountOwnerId, setLegacyAccountOwnerId] = useState<string | null>(null);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) {
+      setAuthReady(true);
+      return;
+    }
+
+    let active = true;
+    const supabase = getSupabaseClient();
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      setUser(session?.user ?? null);
+      setAuthError("");
+      setAuthReady(true);
+    });
+
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (!active) return;
+      if (error) {
+        console.error("Could not restore the Supabase session.", error);
+        setAuthError("Your sign-in session could not be restored. Please try again.");
+      } else {
+        setUser(data.session?.user ?? null);
+      }
+      setAuthReady(true);
+    }).catch((error: unknown) => {
+      if (!active) return;
+      console.error("Could not restore the Supabase session.", error);
+      setAuthError("Your sign-in session could not be restored. Please try again.");
+      setAuthReady(true);
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setAccountOwnerId(null);
+      setAccountLoadError("");
+      setLegacyAccountOwnerId(null);
+      return;
+    }
+
+    const authenticatedUser = user;
+    let active = true;
+    setAccountOwnerId(null);
+    setAccountLoadError("");
+    setLegacyAccountOwnerId(null);
+
+    async function loadAccount() {
+      try {
+        const { data, error } = await getSupabaseClient()
+          .from("paper_accounts")
+          .select("account")
+          .eq("user_id", authenticatedUser.id)
+          .maybeSingle();
+
+        if (error) throw error;
+
+        let nextAccount: Account;
+        let nextWarning = "";
+        let migrateLegacyAccount = false;
+
+        if (data) {
+          if (!isAccount(data.account)) {
+            throw new Error("The saved cloud account has an unexpected format.");
+          }
+          nextAccount = data.account;
+        } else {
+          const userAccount = readSavedAccount(`${storageKey}:${authenticatedUser.id}`);
+          const savedAccount = userAccount.found ? userAccount : readSavedAccount();
+          nextAccount = savedAccount.account;
+          nextWarning = savedAccount.warning;
+          migrateLegacyAccount = !userAccount.found && savedAccount.found;
+        }
+
+        if (!active) return;
+        setAccount(nextAccount);
+        setStorageWarning(nextWarning);
+        setLegacyAccountOwnerId(migrateLegacyAccount ? authenticatedUser.id : null);
+        setAccountOwnerId(authenticatedUser.id);
+      } catch (error) {
+        if (!active) return;
+        console.error("Could not load the Supabase paper account.", error);
+        setAccountLoadError(accountLoadMessage);
+      }
+    }
+
+    void loadAccount();
+    return () => {
+      active = false;
+    };
+  }, [user, accountReload]);
+
+  useEffect(() => {
+    if (!user || accountOwnerId !== user.id) return;
+
+    try {
+      window.localStorage.setItem(`${storageKey}:${user.id}`, JSON.stringify(account));
+    } catch (error) {
+      console.error("Could not save the local paper-account cache.", error);
+      setStorageWarning("Browser storage is unavailable. Supabase will still sync your account.");
+    }
+
+    const accountSnapshot = account;
+    const userId = user.id;
+    saveQueue.current = saveQueue.current.catch(() => undefined).then(async () => {
+      const { error } = await getSupabaseClient()
+        .from("paper_accounts")
+        .upsert({
+          user_id: userId,
+          account: serializeAccount(accountSnapshot),
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "user_id" });
+      if (error) throw error;
+
+      if (legacyAccountOwnerId === userId) {
+        try {
+          window.localStorage.removeItem(storageKey);
+          setLegacyAccountOwnerId(null);
+        } catch (cacheError) {
+          console.error("Could not remove the migrated local account.", cacheError);
+        }
+      }
+
+      setStorageWarning("");
+    }).catch((error: unknown) => {
+      console.error("Could not sync the paper account to Supabase.", error);
+      setStorageWarning("Changes could not be synced to Supabase. Check your connection and try again.");
+    });
+  }, [account, accountOwnerId, user, legacyAccountOwnerId]);
 
   const selectedAsset = assets.find((asset) => asset.symbol === selectedSymbol) ?? assets[0];
   const portfolio = useMemo(() => {
@@ -116,15 +263,35 @@ function App() {
     };
   }, [account]);
 
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(storageKey, JSON.stringify(account));
-      setStorageWarning("");
-    } catch (error) {
-      console.error("Could not save the paper-trading account.", error);
-      setStorageWarning("Browser storage is unavailable. Changes may not survive a refresh.");
-    }
-  }, [account]);
+  if (!isSupabaseConfigured) {
+    return <AuthPanel serviceError="Supabase is not configured. Add the project URL and publishable key to .env.local, then restart the app." />;
+  }
+
+  if (!authReady) {
+    return <div className="auth-screen"><p className="auth-loading">Connecting to your account…</p></div>;
+  }
+
+  if (!user) {
+    return <AuthPanel serviceError={authError} />;
+  }
+
+  if (accountLoadError) {
+    return (
+      <main className="auth-screen">
+        <section className="auth-card" aria-labelledby="account-error-title">
+          <h1 id="account-error-title">Could not load your account</h1>
+          <p className="auth-error" role="alert">{accountLoadError}</p>
+          <button className="auth-submit" onClick={() => setAccountReload((attempt) => attempt + 1)}>
+            Try again
+          </button>
+        </section>
+      </main>
+    );
+  }
+
+  if (accountOwnerId !== user.id) {
+    return <div className="auth-screen"><p className="auth-loading">Loading your paper account…</p></div>;
+  }
 
   function submitOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -138,6 +305,16 @@ function App() {
     setNotice(
       `${side === "buy" ? "Bought" : "Sold"} ${formatQuantity(result.order.quantity)} ${selectedAsset.symbol} at ${formatPrice(result.order.price, selectedAsset.symbol)}.`,
     );
+  }
+
+  async function signOut() {
+    try {
+      const { error } = await getSupabaseClient().auth.signOut();
+      if (error) throw error;
+    } catch (error) {
+      console.error("Could not sign out of Supabase.", error);
+      setNotice("Could not sign out. Please try again.");
+    }
   }
 
   return (
@@ -173,7 +350,8 @@ function App() {
           <div className="breadcrumb"><span>Workspace</span><span className="crumb-slash">/</span><strong>Overview</strong></div>
           <div className="topbar-right">
             <span className="demo-pill"><span className="status-dot" />PAPER TRADING</span>
-            <button className="avatar" aria-label="Demo account">JD</button>
+            <span className="account-email">{user.email}</span>
+            <button className="avatar" aria-label="Sign out" title="Sign out" onClick={signOut}>↗</button>
           </div>
         </header>
 
@@ -221,8 +399,8 @@ function App() {
           <section className="trade-layout" id="markets">
             <article className="panel market-panel">
               <div className="panel-header">
-                <div><h2>Market watch</h2><p>Explore simulated instruments</p></div>
-                <span className="live-label"><span className="status-dot" />DEMO DATA</span>
+                <div><h2>Market watch</h2><p>TradingView charts · fixed demo quotes</p></div>
+                <span className="live-label"><span className="status-dot" />TRADINGVIEW</span>
               </div>
               <div className="market-content">
                 <div className="watchlist" aria-label="Available demo markets">
@@ -240,7 +418,7 @@ function App() {
                 </div>
                 <MarketChart asset={selectedAsset} />
               </div>
-              <p className="market-disclaimer">Illustrative price movement only. Quotes are fixed demo values, not live market data.</p>
+              <p className="market-disclaimer">Chart data is provided by TradingView and may be delayed. Watchlist and paper-order prices are fixed demo values; no real orders are placed.</p>
             </article>
 
             <TradeTicket
@@ -314,27 +492,75 @@ function App() {
 }
 
 function MarketChart({ asset }: { asset: Asset }) {
-  const chartPoints = asset.changePercent >= 0
-    ? "0,66 18,61 35,68 51,53 68,56 85,42 101,48 118,31 135,37 151,23 168,28 185,12 202,19 220,5"
-    : "0,12 18,19 35,11 51,27 68,23 85,34 101,29 118,44 135,38 151,52 168,46 185,64 202,55 220,71";
-  const chartColor = asset.changePercent >= 0 ? "#37bf91" : "#e27c82";
+  const chartContainer = useRef<HTMLDivElement>(null);
+  const [chartLoadError, setChartLoadError] = useState(false);
+
+  useEffect(() => {
+    const container = chartContainer.current;
+    if (!container) return;
+
+    setChartLoadError(false);
+    container.replaceChildren();
+
+    const widget = document.createElement("div");
+    widget.className = "tradingview-widget-container__widget";
+
+    const attribution = document.createElement("div");
+    attribution.className = "tradingview-widget-copyright";
+    const attributionLink = document.createElement("a");
+    attributionLink.href = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(asset.tradingViewSymbol)}`;
+    attributionLink.target = "_blank";
+    attributionLink.rel = "noopener nofollow";
+    attributionLink.textContent = "View chart on TradingView";
+    attribution.append(attributionLink);
+
+    const script = document.createElement("script");
+    script.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js";
+    script.async = true;
+    script.type = "text/javascript";
+    script.textContent = JSON.stringify({
+      allow_symbol_change: false,
+      calendar: false,
+      details: false,
+      hide_side_toolbar: true,
+      hide_top_toolbar: false,
+      hide_legend: true,
+      save_image: false,
+      symbol: asset.tradingViewSymbol,
+      interval: "60",
+      timezone: "Etc/UTC",
+      theme: "light",
+      style: "1",
+      locale: "en",
+      enable_publishing: false,
+      withdateranges: true,
+      range: "1D",
+      autosize: true,
+    });
+
+    const handleScriptError = () => setChartLoadError(true);
+    script.addEventListener("error", handleScriptError);
+    container.append(widget, attribution, script);
+
+    return () => {
+      script.removeEventListener("error", handleScriptError);
+      container.replaceChildren();
+    };
+  }, [asset.tradingViewSymbol]);
 
   return (
     <div className="chart-area">
       <div className="chart-topline">
         <div><span className="chart-symbol">{asset.symbol}</span><span className="chart-market-name">{asset.name}</span></div>
-        <span className={`chart-change ${asset.changePercent >= 0 ? "positive" : "negative"}`}>{asset.changePercent >= 0 ? "+" : ""}{asset.changePercent.toFixed(2)}%</span>
+        <span className="chart-provider">TradingView</span>
       </div>
-      <div className="chart-price">{formatPrice(asset.price, asset.symbol)}<span> USD</span></div>
-      <div className="chart-period">Demo price <span>·</span> Illustrative movement</div>
-      <div className="chart-graph" role="img" aria-label={`Illustrative price movement for ${asset.symbol}`}>
-        <div className="chart-gridline line-one" /><div className="chart-gridline line-two" /><div className="chart-gridline line-three" />
-        <svg viewBox="0 0 220 80" preserveAspectRatio="none">
-          <polyline points={chartPoints} fill="none" stroke={chartColor} strokeWidth="2" vectorEffect="non-scaling-stroke" />
-        </svg>
-      </div>
-      <div className="chart-times"><span>09:00</span><span>12:00</span><span>15:00</span><span>18:00</span></div>
-      <div className="chart-indicator"><span className="chart-indicator-dot" style={{ backgroundColor: chartColor }} />SIMULATED</div>
+      <div
+        className="tradingview-widget-container"
+        ref={chartContainer}
+        role="region"
+        aria-label={`TradingView chart for ${asset.symbol}`}
+      />
+      {chartLoadError && <p className="chart-load-error" role="alert">TradingView could not load. Check your connection or open the chart directly.</p>}
     </div>
   );
 }

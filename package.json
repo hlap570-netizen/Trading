@@ -23,6 +23,7 @@
   },
   "homepage": "https://github.com/hlap570-netizen/Trading#readme",
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
     "@tailwindcss/postcss": "^4.3.5",
     "next": "^16.5.3",
     "postcss": "^8.5.35",

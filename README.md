@@ -16,8 +16,12 @@ npm run build
 npm test
 ```
 
+## Supabase setup
+
+The app uses Supabase email/password authentication and stores each signed-in user's simulated paper account in `public.paper_accounts`. Copy `.env.example` to `.env.local` and set the Supabase project URL and publishable key. Before signing in, run the SQL in `supabase/migrations/20261222113000_create_paper_accounts.sql` in the Supabase SQL Editor. The table uses row-level security so authenticated users can only access their own account.
+
 In Windows PowerShell, use `npm.cmd` instead of `npm` if the execution policy blocks `npm.ps1`.
 
 ## Demo account
 
-The app starts with a simulated $25,000 balance. Buys and sells update the paper portfolio and are saved in the current browser's local storage. Prices and chart movement are illustrative fixed demo data; there is no live market feed, broker connection, or real order execution.
+The app starts with a simulated $25,000 balance. Buys and sells update the paper portfolio and sync to the signed-in user's Supabase account. The selected market uses TradingView's embedded chart; chart data may be delayed. Watchlist quotes and paper-order execution still use fixed demo prices. There is no broker connection or real order execution.
