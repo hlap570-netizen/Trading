@@ -396,24 +396,24 @@ function App() {
 
           <section className="trade-layout" id="markets">
             <article className="panel market-panel">
-              <div className="panel-header">
-                <div><h2>Market watch</h2><p>TradingView charts · fixed demo quotes</p></div>
-                <span className="live-label"><span className="status-dot" />TRADINGVIEW</span>
+              <div className="panel-header market-chart-header">
+                <div><h2>Market chart</h2><p>TradingView data · paper orders use demo prices</p></div>
+                <div className="market-chart-controls">
+                  <label className="market-symbol-select">
+                    <span>Instrument</span>
+                    <select
+                      value={selectedSymbol}
+                      onChange={(event) => { setSelectedSymbol(event.target.value); setNotice(""); }}
+                    >
+                      {assets.map((asset) => (
+                        <option key={asset.symbol} value={asset.symbol}>{asset.symbol} · {asset.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <span className="live-label"><span className="status-dot" />TRADINGVIEW</span>
+                </div>
               </div>
               <div className="market-content">
-                <div className="watchlist" aria-label="Available demo markets">
-                  {assets.map((asset) => (
-                    <button
-                      className={`watch-item ${selectedSymbol === asset.symbol ? "selected" : ""}`}
-                      key={asset.symbol}
-                      onClick={() => { setSelectedSymbol(asset.symbol); setNotice(""); }}
-                    >
-                      <span className="asset-badge" style={{ "--asset-color": asset.color } as CSSProperties}>{asset.symbol.slice(0, 1)}</span>
-                      <span className="asset-copy"><strong>{asset.symbol}</strong><small>{asset.name}</small></span>
-                      <span className="watch-quote"><strong>{formatPrice(asset.price, asset.symbol)}</strong><small className={asset.changePercent >= 0 ? "positive" : "negative"}>{asset.changePercent >= 0 ? "+" : ""}{asset.changePercent.toFixed(2)}%</small></span>
-                    </button>
-                  ))}
-                </div>
                 <MarketChart asset={selectedAsset} />
               </div>
               <p className="market-disclaimer">Chart data is provided by TradingView and may be delayed. Watchlist and paper-order prices are fixed demo values; no real orders are placed.</p>
