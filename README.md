@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Use the local URL printed by Vite. To verify the production build and order logic:
+Open the local URL printed by Next.js. The dashboard is built with Next.js App Router and Tailwind CSS, with its existing dashboard styles retained. To verify the production build and order logic:
 
 ```sh
 npm run build

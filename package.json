@@ -5,10 +5,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
-    "test": "vitest run"
+    "dev": "next dev",
+    "build": "next build",
+    "preview": "next start",
+    "test": "vitest run",
+    "start": "next start"
   },
   "repository": {
     "type": "git",
@@ -22,15 +23,18 @@
   },
   "homepage": "https://github.com/hlap570-netizen/Trading#readme",
   "dependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "next": "^16.5.3",
+    "postcss": "^8.5.35",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
+    "@types/node": "26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "typescript": "^7.1.2",
-    "vite": "^8.4.5",
-    "@vitejs/plugin-react": "^5.1.1",
     "vitest": "^4.0.15"
   }
 }

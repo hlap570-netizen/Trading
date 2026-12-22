@@ -1,3 +1,5 @@
+"use client";
+
 import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
 import {
   assets,
@@ -139,7 +141,7 @@ function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell min-h-screen">
       <aside className="sidebar">
         <a className="brand" href="#overview" aria-label="Northstar home">
           <span className="brand-mark">N</span>
