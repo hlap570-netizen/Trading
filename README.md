@@ -16,7 +16,7 @@ npm run build
 npm test
 ```
 
-The public welcome page is `/`, sign-in and registration are at `/login`, and the authenticated paper-trading dashboard is at `/dashboard`.
+The paper-trading dashboard is the home page at `/`. Guests can browse the demo dashboard; selecting a trade sends them to `/login` for sign-in or registration. After signing in, they return to the dashboard. `/dashboard` redirects to `/`.
 
 ## Supabase setup
 

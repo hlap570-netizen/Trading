@@ -23,7 +23,7 @@ export default function AuthPanel({ serviceError = "" }: AuthPanelProps) {
     let active = true;
     const supabase = getSupabaseClient();
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (active && session) router.replace("/dashboard");
+      if (active && session) router.replace("/");
     });
 
     void supabase.auth.getSession().then(({ data, error }) => {
@@ -32,7 +32,7 @@ export default function AuthPanel({ serviceError = "" }: AuthPanelProps) {
         console.error("Could not check the Supabase session on the sign-in page.", error);
         setError("Your sign-in session could not be checked. Please try again.");
       } else if (data.session) {
-        router.replace("/dashboard");
+        router.replace("/");
       }
     }).catch((error: unknown) => {
       if (!active) return;
@@ -82,7 +82,11 @@ export default function AuthPanel({ serviceError = "" }: AuthPanelProps) {
         <h1 id="auth-title">{isSignUp ? "Create your account" : "Welcome back"}</h1>
         <p className="auth-description">Sign in to sync your simulated portfolio and paper orders.</p>
 
-        {serviceError && <p className="auth-error" role="alert">{serviceError}</p>}
+        {(serviceError || !isSupabaseConfigured) && (
+          <p className="auth-error" role="alert">
+            {serviceError || "Supabase is not configured. Add the project URL and publishable key to .env.local, then restart the app."}
+          </p>
+        )}
         {error && <p className="auth-error" role="alert">{error}</p>}
         {message && <p className="auth-message" role="status">{message}</p>}
 

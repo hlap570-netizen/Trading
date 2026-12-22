@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import type { User } from "@supabase/supabase-js";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSupabaseClient, isSupabaseConfigured, serializeAccount } from "./supabase";
 import {
@@ -99,7 +100,6 @@ function App() {
   const [quantity, setQuantity] = useState("1");
   const [notice, setNotice] = useState("");
   const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState("");
   const [accountOwnerId, setAccountOwnerId] = useState<string | null>(null);
   const [accountLoadError, setAccountLoadError] = useState("");
@@ -108,10 +108,7 @@ function App() {
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
-    if (!isSupabaseConfigured) {
-      setAuthReady(true);
-      return;
-    }
+    if (!isSupabaseConfigured) return;
 
     let active = true;
     const supabase = getSupabaseClient();
@@ -119,7 +116,6 @@ function App() {
       if (!active) return;
       setUser(session?.user ?? null);
       setAuthError("");
-      setAuthReady(true);
     });
 
     void supabase.auth.getSession().then(({ data, error }) => {
@@ -130,12 +126,10 @@ function App() {
       } else {
         setUser(data.session?.user ?? null);
       }
-      setAuthReady(true);
     }).catch((error: unknown) => {
       if (!active) return;
       console.error("Could not restore the Supabase session.", error);
       setAuthError("Your sign-in session could not be restored. Please try again.");
-      setAuthReady(true);
     });
 
     return () => {
@@ -145,11 +139,9 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (authReady && !user) router.replace("/login");
-  }, [authReady, user, router]);
-
-  useEffect(() => {
     if (!user) {
+      setAccount(createAccount());
+      setStorageWarning("");
       setAccountOwnerId(null);
       setAccountLoadError("");
       setLegacyAccountOwnerId(null);
@@ -245,9 +237,11 @@ function App() {
     });
   }, [account, accountOwnerId, user, legacyAccountOwnerId]);
 
+  const demoAccount = useMemo(createAccount, []);
+  const visibleAccount = user ? account : demoAccount;
   const selectedAsset = assets.find((asset) => asset.symbol === selectedSymbol) ?? assets[0];
   const portfolio = useMemo(() => {
-    const positions = account.positions.map((position) => {
+    const positions = visibleAccount.positions.map((position) => {
       const asset = assets.find((item) => item.symbol === position.symbol);
       const currentPrice = asset?.price ?? position.averagePrice;
       return {
@@ -264,23 +258,11 @@ function App() {
       positions,
       positionsValue,
       unrealized,
-      equity: account.cash + positionsValue,
+      equity: visibleAccount.cash + positionsValue,
     };
-  }, [account]);
+  }, [visibleAccount]);
 
-  if (!isSupabaseConfigured) {
-    return <div className="auth-screen"><p className="auth-loading">Supabase is not configured. Add the project URL and publishable key to .env.local, then restart the app.</p></div>;
-  }
-
-  if (!authReady) {
-    return <div className="auth-screen"><p className="auth-loading">Connecting to your account…</p></div>;
-  }
-
-  if (!user) {
-    return <div className="auth-screen"><p className="auth-loading">{authError || "Redirecting to sign in…"}</p></div>;
-  }
-
-  if (accountLoadError) {
+  if (user && accountLoadError) {
     return (
       <main className="auth-screen">
         <section className="auth-card" aria-labelledby="account-error-title">
@@ -294,12 +276,17 @@ function App() {
     );
   }
 
-  if (accountOwnerId !== user.id) {
+  if (user && accountOwnerId !== user.id) {
     return <div className="auth-screen"><p className="auth-loading">Loading your paper account…</p></div>;
   }
 
   function submitOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!user) {
+      router.push("/login");
+      return;
+    }
+
     const result = placePaperOrder(account, selectedAsset, side, Number(quantity));
     if (!result.ok) {
       setNotice(result.error);
@@ -355,8 +342,14 @@ function App() {
           <div className="breadcrumb"><span>Workspace</span><span className="crumb-slash">/</span><strong>Overview</strong></div>
           <div className="topbar-right">
             <span className="demo-pill"><span className="status-dot" />PAPER TRADING</span>
-            <span className="account-email">{user.email}</span>
-            <button className="avatar" aria-label="Sign out" title="Sign out" onClick={signOut}>↗</button>
+            {user ? (
+              <>
+                <span className="account-email">{user.email}</span>
+                <button className="avatar" aria-label="Sign out" title="Sign out" onClick={signOut}>↗</button>
+              </>
+            ) : (
+              <Link className="sign-in-link" href="/login">Sign in / Register</Link>
+            )}
           </div>
         </header>
 
@@ -370,9 +363,9 @@ function App() {
             <div className="session-state"><span className="pulse-dot" />Markets simulated</div>
           </section>
 
-          {(storageWarning || notice) && (
-            <div className={`notice ${storageWarning ? "notice-warning" : "notice-success"}`} role="status">
-              <span>{storageWarning || notice}</span>
+          {(storageWarning || notice || authError) && (
+            <div className={`notice ${storageWarning || authError ? "notice-warning" : "notice-success"}`} role="status">
+              <span>{storageWarning || authError || notice}</span>
               <button onClick={() => setNotice("")} aria-label="Dismiss message">×</button>
             </div>
           )}
@@ -386,8 +379,8 @@ function App() {
             </article>
             <article className="metric-card">
               <div className="metric-heading"><span>Available cash</span><span className="metric-icon mint-icon">$</span></div>
-              <strong className="metric-value">{formatMoney(account.cash)}</strong>
-              <div className="metric-foot"><span className="metric-caption">Ready to trade</span><span className="cash-track"><i style={{ width: `${Math.min(100, Math.max(0, account.cash / 250))}%` }} /></span></div>
+              <strong className="metric-value">{formatMoney(visibleAccount.cash)}</strong>
+              <div className="metric-foot"><span className="metric-caption">Ready to trade</span><span className="cash-track"><i style={{ width: `${Math.min(100, Math.max(0, visibleAccount.cash / 250))}%` }} /></span></div>
             </article>
             <article className="metric-card">
               <div className="metric-heading"><span>Open positions</span><span className="metric-icon violet-icon">▤</span></div>
@@ -427,7 +420,8 @@ function App() {
             </article>
 
             <TradeTicket
-              account={account}
+              account={visibleAccount}
+              isAuthenticated={Boolean(user)}
               asset={selectedAsset}
               side={side}
               quantity={quantity}
@@ -468,11 +462,11 @@ function App() {
                 <div><h2>Recent activity</h2><p>Your latest paper orders</p></div>
                 <span className="activity-icon">↗</span>
               </div>
-              {account.orders.length === 0 ? (
+              {visibleAccount.orders.length === 0 ? (
                 <EmptyState title="No activity yet" detail="Completed demo orders will show up here." />
               ) : (
                 <div className="order-list">
-                  {account.orders.slice(0, 5).map((order) => (
+                  {visibleAccount.orders.slice(0, 5).map((order) => (
                     <div className="order-row" key={order.id}>
                       <span className={`order-side-icon ${order.side}`}>{order.side === "buy" ? "↙" : "↗"}</span>
                       <div className="order-description"><strong>{order.side === "buy" ? "Bought" : "Sold"} {order.symbol}</strong><small>{formatQuantity(order.quantity)} units · {new Date(order.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small></div>
@@ -572,6 +566,7 @@ function MarketChart({ asset }: { asset: Asset }) {
 
 function TradeTicket({
   account,
+  isAuthenticated,
   asset,
   side,
   quantity,
@@ -580,6 +575,7 @@ function TradeTicket({
   onSubmit,
 }: {
   account: Account;
+  isAuthenticated: boolean;
   asset: Asset;
   side: OrderSide;
   quantity: string;
@@ -627,7 +623,7 @@ function TradeTicket({
           <span>{side === "buy" ? "Buying power" : "Available to sell"}</span>
           <strong>{side === "buy" ? formatMoney(account.cash) : `${formatQuantity(heldQuantity)} units`}</strong>
         </div>
-        <button className={`submit-trade ${side}`} type="submit">{side === "buy" ? "Buy" : "Sell"} {asset.symbol}<span>→</span></button>
+        <button className={`submit-trade ${side}`} type="submit">{isAuthenticated ? `${side === "buy" ? "Buy" : "Sell"} ${asset.symbol}` : "Sign in to trade"}<span>→</span></button>
         <p className="ticket-disclaimer">Demo execution only. This will not place a real order.</p>
       </form>
     </article>
