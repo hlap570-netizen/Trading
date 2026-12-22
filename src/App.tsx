@@ -341,7 +341,6 @@ function App() {
           </a>
           <div className="breadcrumb"><span>Workspace</span><span className="crumb-slash">/</span><strong>Overview</strong></div>
           <div className="topbar-right">
-            <span className="demo-pill"><span className="status-dot" />PAPER TRADING</span>
             {user ? (
               <>
                 <span className="account-email">{user.email}</span>
@@ -354,45 +353,12 @@ function App() {
         </header>
 
         <div className="page-content">
-          <section className="welcome-row">
-            <div>
-              <p className="eyebrow">{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }).toUpperCase()}</p>
-              <h1>Good morning, Jordan <span className="wave">✦</span></h1>
-              <p className="subheading">Here’s what’s happening with your demo portfolio.</p>
-            </div>
-            <div className="session-state"><span className="pulse-dot" />Markets simulated</div>
-          </section>
-
           {(storageWarning || notice || authError) && (
             <div className={`notice ${storageWarning || authError ? "notice-warning" : "notice-success"}`} role="status">
               <span>{storageWarning || authError || notice}</span>
               <button onClick={() => setNotice("")} aria-label="Dismiss message">×</button>
             </div>
           )}
-
-          <section className="metrics-grid" aria-label="Portfolio summary">
-            <article className="metric-card balance-card">
-              <div className="metric-heading"><span>Total account value</span><span className="metric-icon">◈</span></div>
-              <strong className="metric-value">{formatMoney(portfolio.equity)}</strong>
-              <div className="metric-foot"><span className="neutral-change">Paper account</span><span>Starting balance {formatMoney(25000)}</span></div>
-              <div className="mini-chart" aria-hidden="true"><svg viewBox="0 0 220 44" preserveAspectRatio="none"><path d="M0 33 C17 28 24 31 39 25 S62 20 73 25 S95 17 111 19 S131 26 146 16 S166 18 179 10 S205 13 220 4" /><path className="chart-fill" d="M0 33 C17 28 24 31 39 25 S62 20 73 25 S95 17 111 19 S131 26 146 16 S166 18 179 10 S205 13 220 4 V44 H0Z" /></svg></div>
-            </article>
-            <article className="metric-card">
-              <div className="metric-heading"><span>Available cash</span><span className="metric-icon mint-icon">$</span></div>
-              <strong className="metric-value">{formatMoney(visibleAccount.cash)}</strong>
-              <div className="metric-foot"><span className="metric-caption">Ready to trade</span><span className="cash-track"><i style={{ width: `${Math.min(100, Math.max(0, visibleAccount.cash / 250))}%` }} /></span></div>
-            </article>
-            <article className="metric-card">
-              <div className="metric-heading"><span>Open positions</span><span className="metric-icon violet-icon">▤</span></div>
-              <strong className="metric-value">{portfolio.positions.length}<small className="value-unit"> assets</small></strong>
-              <div className="metric-foot"><span className="metric-caption">Market value</span><strong className="small-metric">{formatMoney(portfolio.positionsValue)}</strong></div>
-            </article>
-            <article className="metric-card">
-              <div className="metric-heading"><span>Unrealized P&amp;L</span><span className="metric-icon green-icon">↗</span></div>
-              <strong className={`metric-value ${portfolio.unrealized < 0 ? "negative" : ""}`}>{portfolio.unrealized >= 0 ? "+" : ""}{formatMoney(portfolio.unrealized)}</strong>
-              <div className="metric-foot"><span className="metric-caption">Based on demo prices</span><span className="neutral-change">Not live data</span></div>
-            </article>
-          </section>
 
           <section className="trade-layout" id="markets">
             <article className="panel market-panel">
@@ -429,6 +395,30 @@ function App() {
               onQuantityChange={setQuantity}
               onSubmit={submitOrder}
             />
+          </section>
+
+          <section className="metrics-grid" aria-label="Portfolio summary">
+            <article className="metric-card balance-card">
+              <div className="metric-heading"><span>Total account value</span><span className="metric-icon">◈</span></div>
+              <strong className="metric-value">{formatMoney(portfolio.equity)}</strong>
+              <div className="metric-foot"><span className="neutral-change">Paper account</span><span>Starting balance {formatMoney(25000)}</span></div>
+              <div className="mini-chart" aria-hidden="true"><svg viewBox="0 0 220 44" preserveAspectRatio="none"><path d="M0 33 C17 28 24 31 39 25 S62 20 73 25 S95 17 111 19 S131 26 146 16 S166 18 179 10 S205 13 220 4" /><path className="chart-fill" d="M0 33 C17 28 24 31 39 25 S62 20 73 25 S95 17 111 19 S131 26 146 16 S166 18 179 10 S205 13 220 4 V44 H0Z" /></svg></div>
+            </article>
+            <article className="metric-card">
+              <div className="metric-heading"><span>Available cash</span><span className="metric-icon mint-icon">$</span></div>
+              <strong className="metric-value">{formatMoney(visibleAccount.cash)}</strong>
+              <div className="metric-foot"><span className="metric-caption">Ready to trade</span><span className="cash-track"><i style={{ width: `${Math.min(100, Math.max(0, visibleAccount.cash / 250))}%` }} /></span></div>
+            </article>
+            <article className="metric-card">
+              <div className="metric-heading"><span>Open positions</span><span className="metric-icon violet-icon">▤</span></div>
+              <strong className="metric-value">{portfolio.positions.length}<small className="value-unit"> assets</small></strong>
+              <div className="metric-foot"><span className="metric-caption">Market value</span><strong className="small-metric">{formatMoney(portfolio.positionsValue)}</strong></div>
+            </article>
+            <article className="metric-card">
+              <div className="metric-heading"><span>Unrealized P&amp;L</span><span className="metric-icon green-icon">↗</span></div>
+              <strong className={`metric-value ${portfolio.unrealized < 0 ? "negative" : ""}`}>{portfolio.unrealized >= 0 ? "+" : ""}{formatMoney(portfolio.unrealized)}</strong>
+              <div className="metric-foot"><span className="metric-caption">Based on demo prices</span><span className="neutral-change">Not live data</span></div>
+            </article>
           </section>
 
           <section className="bottom-grid">
