@@ -15,6 +15,7 @@ import {
   type PaperOrder,
   type Position,
 } from "./trading";
+import type { OkxPortfolioSnapshot } from "./okx-portfolio";
 
 const storageKey = "northstar-paper-account";
 const accountLoadMessage =
@@ -91,6 +92,60 @@ function formatQuantity(value: number): string {
   return value.toLocaleString("en-US", { maximumFractionDigits: 6 });
 }
 
+function formatBtc(value: number): string {
+  return value.toLocaleString("en-US", { maximumFractionDigits: 8 });
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isOkxPortfolioSnapshot(value: unknown): value is OkxPortfolioSnapshot {
+  if (!isRecord(value) || !isRecord(value.balances) || !isRecord(value.position)) return false;
+  const balances = value.balances;
+  const position = value.position;
+  const isFiniteNumber = (item: unknown) => typeof item === "number" && Number.isFinite(item);
+  const isBalance = (item: unknown) =>
+    isRecord(item) && isFiniteNumber(item.total) && isFiniteNumber(item.available);
+
+  return (
+    isBalance(balances.BTC) &&
+    isBalance(balances.USDT) &&
+    isFiniteNumber(value.marketPrice) &&
+    isFiniteNumber(value.updatedAt) &&
+    isFiniteNumber(position.quantity) &&
+    isFiniteNumber(position.marketValue) &&
+    (position.averageEntryPrice === null || isFiniteNumber(position.averageEntryPrice)) &&
+    (position.unrealizedPnl === null || isFiniteNumber(position.unrealizedPnl)) &&
+    typeof position.costBasisAvailable === "boolean" &&
+    Array.isArray(value.fills) &&
+    value.fills.every((fill: unknown) =>
+      isRecord(fill) &&
+      typeof fill.tradeId === "string" &&
+      typeof fill.orderId === "string" &&
+      (fill.side === "buy" || fill.side === "sell") &&
+      isFiniteNumber(fill.size) &&
+      isFiniteNumber(fill.price) &&
+      isFiniteNumber(fill.fee) &&
+      typeof fill.feeCurrency === "string" &&
+      typeof fill.timestamp === "string",
+    )
+  );
+}
+
+function responseError(value: unknown, fallback: string): string {
+  return isRecord(value) && typeof value.error === "string" ? value.error : fallback;
+}
+
+async function getSupabaseAccessToken(): Promise<string> {
+  const { data, error } = await getSupabaseClient().auth.getSession();
+  if (error) throw error;
+  if (!data.session?.access_token) {
+    throw new Error("Your sign-in session has expired. Please sign in again.");
+  }
+  return data.session.access_token;
+}
+
 function App() {
   const router = useRouter();
   const [account, setAccount] = useState<Account>(createAccount);
@@ -108,6 +163,11 @@ function App() {
   const [legacyAccountOwnerId, setLegacyAccountOwnerId] = useState<string | null>(null);
   const [okxConfigured, setOkxConfigured] = useState(false);
   const [okxStatus, setOkxStatus] = useState("NOT CONFIGURED");
+  const [okxAccountConnected, setOkxAccountConnected] = useState(false);
+  const [okxPortfolio, setOkxPortfolio] = useState<OkxPortfolioSnapshot | null>(null);
+  const [okxPortfolioLoading, setOkxPortfolioLoading] = useState(false);
+  const [okxPortfolioError, setOkxPortfolioError] = useState("");
+  const [okxPortfolioRefresh, setOkxPortfolioRefresh] = useState(0);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
@@ -124,6 +184,7 @@ function App() {
       .then((status) => {
         if (!active) return;
         setOkxConfigured(status.configured);
+        setOkxAccountConnected(status.accountConnected);
         if (status.configured) setOkxStatus("DEMO CONNECTED");
         else if (status.tradePermission === false) setOkxStatus("READ ONLY");
         else if (status.accountConnected === false) setOkxStatus("ACCOUNT CHECK FAILED");
@@ -133,12 +194,64 @@ function App() {
         if (active) {
           console.error("Could not load OKX status.", error);
           setOkxConfigured(false);
+          setOkxAccountConnected(false);
         }
       });
     return () => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!user || !okxAccountConnected) {
+      setOkxPortfolio(null);
+      setOkxPortfolioError("");
+      setOkxPortfolioLoading(false);
+      return;
+    }
+
+    let active = true;
+    let inFlight = false;
+    let hasLoaded = false;
+
+    async function loadPortfolio() {
+      if (inFlight) return;
+      inFlight = true;
+      if (!hasLoaded) setOkxPortfolioLoading(true);
+
+      try {
+        const accessToken = await getSupabaseAccessToken();
+        const response = await fetch("/api/okx/account", {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          cache: "no-store",
+        });
+        const payload: unknown = await response.json();
+        if (!response.ok) throw new Error(responseError(payload, "OKX demo account sync failed."));
+        if (!isOkxPortfolioSnapshot(payload)) throw new Error("OKX returned an invalid portfolio snapshot.");
+
+        if (active) {
+          setOkxPortfolio(payload);
+          setOkxPortfolioError("");
+        }
+      } catch (error) {
+        if (active) {
+          console.error("Could not sync the OKX demo account.", error);
+          setOkxPortfolioError(error instanceof Error ? error.message : "OKX demo account sync failed.");
+        }
+      } finally {
+        inFlight = false;
+        hasLoaded = true;
+        if (active) setOkxPortfolioLoading(false);
+      }
+    }
+
+    void loadPortfolio();
+    const interval = window.setInterval(() => void loadPortfolio(), 30_000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [user, okxAccountConnected, okxPortfolioRefresh]);
 
   useEffect(() => {
     if (!tradeTicketOpen) return;
@@ -331,9 +444,13 @@ function App() {
 
     if (selectedSymbol === "BTCUSD" && okxConfigured) {
       try {
+        const accessToken = await getSupabaseAccessToken();
         const response = await fetch("/api/okx/order", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${accessToken}`,
+          },
           body: JSON.stringify({
             instId: "BTC-USDT",
             side,
@@ -342,10 +459,13 @@ function App() {
             tdMode: "cash",
           }),
         });
-        const payload = await response.json() as { error?: string; ok?: boolean; ordId?: string };
-        if (!response.ok || !payload.ok) throw new Error(payload.error || "OKX demo order failed.");
+        const payload: unknown = await response.json();
+        if (!response.ok || !isRecord(payload) || payload.ok !== true) {
+          throw new Error(responseError(payload, "OKX demo order failed."));
+        }
         setTradeTicketOpen(false);
-        setNotice(`OKX demo ${side} submitted${payload.ordId ? ` · Order ${payload.ordId}` : ""}.`);
+        setNotice(`OKX demo ${side} submitted${typeof payload.ordId === "string" ? ` · Order ${payload.ordId}` : ""}.`);
+        setOkxPortfolioRefresh((refresh) => refresh + 1);
         return;
       } catch (error) {
         console.error("Could not submit OKX demo order.", error);
@@ -389,6 +509,7 @@ function App() {
           <a className="nav-item active" href="#overview"><span className="nav-icon">⌂</span>Overview</a>
           <a className="nav-item" href="#markets"><span className="nav-icon">◷</span>Markets</a>
           <a className="nav-item" href="#positions"><span className="nav-icon">▤</span>Portfolio</a>
+          <a className="nav-item" href="#okx-portfolio"><span className="nav-icon">◎</span>OKX Demo</a>
           <a className="nav-item" href="#activity"><span className="nav-icon">↗</span>Activity</a>
         </nav>
         <div className="sidebar-bottom">
@@ -397,7 +518,7 @@ function App() {
             <div><strong>Paper account</strong><small>Simulated trading</small></div>
             <span className="status-dot" aria-label="Demo mode" />
           </div>
-          <p className="sidebar-note">Practice with a $25,000 demo balance. No real orders are placed.</p>
+          <p className="sidebar-note">Paper trading stays separate from your connected OKX demo account.</p>
         </div>
       </aside>
 
@@ -431,7 +552,7 @@ function App() {
           <section className="trade-layout" id="markets">
             <article className="panel market-panel">
               <div className="panel-header market-chart-header">
-                <div><h2>Market chart</h2><p>TradingView data · paper orders use demo prices</p></div>
+                <div><h2>Market chart</h2><p>TradingView data · BTCUSD trades use OKX Demo when connected</p></div>
                 <div className="market-chart-controls">
                   <label className="market-symbol-select">
                     <span>Instrument</span>
@@ -464,7 +585,7 @@ function App() {
               <div className="market-content">
                 <MarketChart asset={selectedAsset} />
               </div>
-              <p className="market-disclaimer">Chart data is provided by TradingView and may be delayed. Watchlist and paper-order prices are fixed demo values; no real orders are placed.</p>
+              <p className="market-disclaimer">TradingView chart data may be delayed. BTCUSD OKX demo trades are separate from your paper account.</p>
             </article>
 
           </section>
@@ -516,6 +637,134 @@ function App() {
             </article>
           </section>
 
+          <section className="panel okx-portfolio-panel" id="okx-portfolio" aria-labelledby="okx-portfolio-title">
+            <div className="panel-header okx-portfolio-header">
+              <div>
+                <h2 id="okx-portfolio-title">OKX Demo Portfolio</h2>
+                <p>BTC-USDT spot balances and fills · refreshes every 30 seconds</p>
+              </div>
+              <div className="okx-portfolio-actions">
+                {okxPortfolio && <span className="okx-updated">Updated {new Date(okxPortfolio.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>}
+                <button
+                  className="okx-refresh-button"
+                  type="button"
+                  onClick={() => setOkxPortfolioRefresh((refresh) => refresh + 1)}
+                  disabled={!user || !okxAccountConnected || okxPortfolioLoading}
+                >
+                  {okxPortfolioLoading ? "Syncing…" : "Refresh"}
+                </button>
+              </div>
+            </div>
+
+            {!user ? (
+              <p className="okx-empty-message">Sign in to view the connected OKX demo account.</p>
+            ) : !okxAccountConnected ? (
+              <p className="okx-empty-message" role="status">OKX account sync is unavailable ({okxStatus.toLowerCase()}). Check the OKX connection status above.</p>
+            ) : okxPortfolio ? (
+              <>
+                {okxPortfolioError && <p className="okx-sync-warning" role="status">Refresh failed: {okxPortfolioError}. Showing the last successful sync.</p>}
+                <div className="okx-balance-grid">
+                  <article className="okx-balance-card">
+                    <span>BTC balance</span>
+                    <strong>{formatBtc(okxPortfolio.balances.BTC.total)} BTC</strong>
+                    <small>{formatBtc(okxPortfolio.balances.BTC.available)} available</small>
+                  </article>
+                  <article className="okx-balance-card">
+                    <span>USDT balance</span>
+                    <strong>{formatBtc(okxPortfolio.balances.USDT.total)} USDT</strong>
+                    <small>{formatBtc(okxPortfolio.balances.USDT.available)} available</small>
+                  </article>
+                  <article className="okx-balance-card">
+                    <span>BTC market value</span>
+                    <strong>{formatMoney(okxPortfolio.position.marketValue)}</strong>
+                    <small>BTC-USDT · mark {formatMoney(okxPortfolio.marketPrice)}</small>
+                  </article>
+                  <article className="okx-balance-card">
+                    <span>Unrealized P&amp;L</span>
+                    <strong className={
+                      okxPortfolio.position.unrealizedPnl === null
+                        ? ""
+                        : okxPortfolio.position.unrealizedPnl < 0 ? "negative" : "positive"
+                    }>
+                      {okxPortfolio.position.unrealizedPnl === null
+                        ? "Unavailable"
+                        : `${okxPortfolio.position.unrealizedPnl >= 0 ? "+" : ""}${formatMoney(okxPortfolio.position.unrealizedPnl)}`}
+                    </strong>
+                    <small>
+                      {okxPortfolio.position.costBasisAvailable
+                        ? "Calculated from reconciled OKX fills"
+                        : "Available fill history does not reconcile to balance"}
+                    </small>
+                  </article>
+                </div>
+
+                <div className="okx-portfolio-grid">
+                  <article className="okx-subpanel">
+                    <div className="okx-subpanel-heading">
+                      <h3>BTC-USDT spot holding</h3>
+                      <span>{okxPortfolio.position.quantity > 0 ? "Demo balance" : "No BTC held"}</span>
+                    </div>
+                    {okxPortfolio.position.quantity > 0 ? (
+                      <div className="table-scroll">
+                        <table className="okx-holdings-table">
+                          <thead><tr><th>Quantity</th><th>Avg. entry</th><th>Market price</th><th>Market value</th><th>Unrealized P&amp;L</th></tr></thead>
+                          <tbody><tr>
+                            <td>{formatBtc(okxPortfolio.position.quantity)} BTC</td>
+                            <td>{okxPortfolio.position.averageEntryPrice === null ? "Unavailable" : formatMoney(okxPortfolio.position.averageEntryPrice)}</td>
+                            <td>{formatMoney(okxPortfolio.marketPrice)}</td>
+                            <td>{formatMoney(okxPortfolio.position.marketValue)}</td>
+                            <td className={
+                              okxPortfolio.position.unrealizedPnl === null
+                                ? ""
+                                : okxPortfolio.position.unrealizedPnl < 0 ? "negative" : "positive"
+                            }>
+                              {okxPortfolio.position.unrealizedPnl === null
+                                ? "Unavailable"
+                                : `${okxPortfolio.position.unrealizedPnl >= 0 ? "+" : ""}${formatMoney(okxPortfolio.position.unrealizedPnl)}`}
+                            </td>
+                          </tr></tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="okx-empty-message">A filled OKX demo buy will appear here as a BTC spot balance.</p>
+                    )}
+                    <p className="okx-pnl-note">P&amp;L is shown only when the available BTC-USDT fill history reconciles with the live BTC balance.</p>
+                  </article>
+
+                  <article className="okx-subpanel">
+                    <div className="okx-subpanel-heading">
+                      <h3>Recent OKX fills</h3>
+                      <span>BTC-USDT</span>
+                    </div>
+                    {okxPortfolio.fills.length === 0 ? (
+                      <p className="okx-empty-message">No BTC-USDT fills found in the available OKX history.</p>
+                    ) : (
+                      <div className="okx-fill-list">
+                        {okxPortfolio.fills.map((fill) => (
+                          <div className="okx-fill-row" key={fill.tradeId}>
+                            <span className={`order-side-icon ${fill.side}`}>{fill.side === "buy" ? "↙" : "↗"}</span>
+                            <div className="order-description">
+                              <strong>{fill.side === "buy" ? "Bought" : "Sold"} {formatBtc(fill.size)} BTC</strong>
+                              <small>{formatMoney(fill.price)} · {new Date(Number(fill.timestamp)).toLocaleString()}</small>
+                            </div>
+                            <div className="order-total">
+                              <strong>{formatMoney(fill.size * fill.price)}</strong>
+                              <small>Fee {formatBtc(Math.abs(fill.fee))} {fill.feeCurrency || "—"}</small>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </article>
+                </div>
+              </>
+            ) : okxPortfolioLoading ? (
+              <p className="okx-empty-message" role="status">Syncing your OKX demo account…</p>
+            ) : (
+              <p className="okx-sync-warning" role="alert">{okxPortfolioError || "OKX demo portfolio has not synced yet."}</p>
+            )}
+          </section>
+
           <section className="bottom-grid">
             <article className="panel table-panel" id="positions">
               <div className="panel-header">
@@ -562,13 +811,14 @@ function App() {
               )}
             </article>
           </section>
-          <footer className="page-footer"><span>Northstar Paper Trading</span><span>For practice only · No real trades are placed</span></footer>
+          <footer className="page-footer"><span>Northstar Trading</span><span>Paper portfolio and OKX demo account are separate.</span></footer>
         </div>
       </main>
       <nav className="mobile-nav" aria-label="Mobile navigation">
         <a className="mobile-nav-active" href="#overview"><span>⌂</span>Home</a>
         <a href="#markets"><span>◷</span>Markets</a>
         <a href="#positions"><span>▤</span>Portfolio</a>
+        <a href="#okx-portfolio"><span>◎</span>OKX Demo</a>
         <a href="#activity"><span>↗</span>Activity</a>
       </nav>
     </div>

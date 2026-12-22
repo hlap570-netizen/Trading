@@ -24,10 +24,12 @@ The app uses Supabase email/password authentication and stores each signed-in us
 
 ## OKX demo trading
 
-Create an OKX V5 API key at `https://www.okx.com/account/my-api` or through the OKX app. Enable only `Read` and `Trade` permissions, never `Withdraw`, and bind the key to the server IP if possible. Add the API key, secret key, passphrase, `OKX_DEMO_TRADING=true`, and `OKX_TRADE_PERMISSION=true` only to server environment variables. Keep all OKX secrets out of browser code and Git. Set `OKX_TRADE_PERMISSION=false` for Read-only keys; the app will block demo orders. The app sends demo trades only to `BTC-USDT` with the OKX `x-simulated-trading: 1` header; live mainnet trading remains disabled.
+Create an OKX Demo Trading API key through **Trade → Demo Trading → Personal Center → Demo Trading API**. Enable `Read` for account synchronization and `Trade` to place demo orders; never enable `Withdraw`. Add the key, secret, and creation-time passphrase only to server environment variables. Set `OKX_DEMO_TRADING=true`; set `OKX_TRADE_PERMISSION=true` only when the key has Trade permission. Keep the API credentials out of browser code and Git.
+
+The app sends market orders only for `BTC-USDT` spot using OKX's `x-simulated-trading: 1` header; live mainnet trading is disabled. Signed-in users can view the connected demo account's BTC/USDT balances, recent BTC-USDT fills, and BTC unrealized P&L in the OKX Demo Portfolio panel. Portfolio data is refreshed every 30 seconds. P&L is shown only when the available fill history reconciles with the live BTC balance; otherwise the cost basis is marked unavailable. OKX demo data is separate from the app's paper portfolio.
 
 In Windows PowerShell, use `npm.cmd` instead of `npm` if the execution policy blocks `npm.ps1`.
 
 ## Demo account
 
-The app starts with a simulated $25,000 balance. Buys and sells update the paper portfolio and sync to the signed-in user's Supabase account. The selected market uses TradingView's embedded chart; chart data may be delayed. Watchlist quotes and paper-order execution still use fixed demo prices. There is no broker connection or real order execution.
+The app starts with a simulated $25,000 paper balance. Paper buys and sells update the paper portfolio and sync to the signed-in user's Supabase account. The selected market uses TradingView's embedded chart; chart data may be delayed. Watchlist quotes and paper-order execution use fixed demo prices. OKX credentials and account data stay server-side; OKX demo order and account endpoints require a valid signed-in Supabase session.

@@ -198,6 +198,35 @@ h1 { color: #222e40; font: 700 24px "Manrope", sans-serif; letter-spacing: -.7px
 .chart-load-error { color: #a8474f; font-size: 9px; margin: 8px 0; }
 .market-disclaimer { border-top: 1px solid #f0f2f5; color: #a0a9b5; font-size: 8px; margin: 11px 0 0; padding-top: 9px; }
 
+.okx-portfolio-panel { margin: 15px 0; padding: 16px 17px; }
+.okx-portfolio-header { gap: 12px; }
+.okx-portfolio-actions { align-items: center; display: flex; gap: 10px; }
+.okx-updated { color: #98a2af; font-size: 8px; white-space: nowrap; }
+.okx-refresh-button { background: #eef9f4; border: 1px solid #d9f1e7; border-radius: 5px; color: #26815f; font-size: 9px; font-weight: 600; min-height: 30px; padding: 0 10px; }
+.okx-refresh-button:disabled { cursor: not-allowed; opacity: .55; }
+.okx-balance-grid { display: grid; gap: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 15px; }
+.okx-balance-card { background: #f8fafb; border: 1px solid #edf0f4; border-radius: 7px; display: grid; gap: 6px; min-width: 0; padding: 11px 12px; }
+.okx-balance-card > span { color: #8792a2; font-size: 9px; }
+.okx-balance-card > strong { color: #354256; font: 700 15px "Manrope", sans-serif; overflow-wrap: anywhere; }
+.okx-balance-card > small { color: #98a2af; font-size: 8px; }
+.okx-portfolio-grid { display: grid; gap: 12px; grid-template-columns: minmax(0, 1.25fr) minmax(260px, .9fr); margin-top: 12px; }
+.okx-subpanel { border: 1px solid #edf0f4; border-radius: 7px; min-width: 0; padding: 12px; }
+.okx-subpanel-heading { align-items: center; display: flex; justify-content: space-between; }
+.okx-subpanel-heading h3 { color: #364255; font: 700 10px "Manrope", sans-serif; margin: 0; }
+.okx-subpanel-heading > span { color: #98a2af; font-size: 8px; }
+.okx-holdings-table { min-width: 520px; }
+.okx-holdings-table th, .okx-holdings-table td { padding-left: 6px; padding-right: 6px; }
+.okx-fill-list { margin-top: 4px; }
+.okx-fill-row { align-items: center; border-bottom: 1px solid #f0f2f5; display: flex; gap: 8px; min-width: 0; padding: 8px 0; }
+.okx-fill-row:last-child { border-bottom: 0; }
+.okx-fill-row .order-side-icon { flex: 0 0 auto; }
+.okx-fill-row .order-description small { line-height: 1.4; }
+.okx-fill-row .order-total { flex: 0 0 auto; }
+.okx-fill-row .order-total small { white-space: nowrap; }
+.okx-empty-message, .okx-pnl-note { color: #8994a2; font-size: 9px; line-height: 1.5; margin: 12px 0 0; }
+.okx-pnl-note { color: #a0a9b5; font-size: 8px; }
+.okx-sync-warning { background: #fff8eb; border-radius: 5px; color: #816324; font-size: 9px; line-height: 1.5; margin: 12px 0 0; padding: 9px 10px; }
+
 .ticket-panel { padding: 17px 17px 13px; }
 .trade-ticket-drawer { bottom: 18px; box-shadow: 0 18px 50px #1c2a3b24; position: fixed; right: 18px; top: 74px; width: 300px; z-index: 30; }
 .trade-drawer-backdrop { background: #111b2b18; border: 0; inset: 56px 0 0; padding: 0; position: fixed; z-index: 29; }
@@ -275,6 +304,8 @@ tbody tr:last-child td { border-bottom: 0; }
   .page-content { padding: 27px 26px 20px; }
   .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .metric-card { min-height: 122px; }
+  .okx-balance-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .okx-portfolio-grid { grid-template-columns: minmax(0, 1fr); }
   .trade-layout { grid-template-columns: minmax(0, 1fr); }
   .chart-area { min-height: 405px; }
   .tradingview-chart-frame { height: 365px; }
@@ -327,6 +358,12 @@ tbody tr:last-child td { border-bottom: 0; }
   .session-state .pulse-dot { height: 7px; width: 7px; }
   .metrics-grid { gap: 9px; margin-bottom: 11px; }
   .metric-card { min-height: 112px; padding: 12px 12px 10px; }
+  .okx-portfolio-panel { padding: 13px 11px; }
+  .okx-portfolio-header { align-items: flex-start; }
+  .okx-portfolio-actions { align-items: flex-end; flex-direction: column-reverse; gap: 5px; }
+  .okx-balance-grid { gap: 7px; }
+  .okx-balance-card { padding: 9px; }
+  .okx-balance-card > strong { font-size: 12px; }
   .metric-heading { font-size: 8px; }
   .metric-icon { height: 23px; width: 23px; }
   .metric-value { font-size: 17px; margin-top: 12px; }

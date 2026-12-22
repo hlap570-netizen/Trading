@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { requireSignedInUser } from "../auth";
 
 export const runtime = "nodejs";
 
@@ -23,6 +24,9 @@ function sign(timestamp: string, method: string, requestPath: string, body: stri
 }
 
 export async function POST(request: NextRequest) {
+  const authError = await requireSignedInUser(request);
+  if (authError) return authError;
+
   const apiKey = process.env.OKX_API_KEY;
   const secretKey = process.env.OKX_SECRET_KEY;
   const passphrase = process.env.OKX_PASSPHRASE;
@@ -78,6 +82,7 @@ export async function POST(request: NextRequest) {
     side: body.side,
     ordType: body.ordType,
     sz: String(numericSize),
+    ...(body.ordType === "market" ? { tgtCcy: "base_ccy" } : {}),
     ...(body.ordType === "limit" ? { px: body.px } : {}),
   });
   const requestPath = "/api/v5/trade/order";
