@@ -107,6 +107,7 @@ function App() {
   const [accountReload, setAccountReload] = useState(0);
   const [legacyAccountOwnerId, setLegacyAccountOwnerId] = useState<string | null>(null);
   const [okxConfigured, setOkxConfigured] = useState(false);
+  const [okxStatus, setOkxStatus] = useState("NOT CONFIGURED");
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
@@ -114,10 +115,19 @@ function App() {
     void fetch("/api/okx/status", { cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) throw new Error("OKX status request failed.");
-        return response.json() as Promise<{ configured: boolean }>;
+        return response.json() as Promise<{
+          configured: boolean;
+          tradePermission: boolean;
+          accountConnected: boolean;
+        }>;
       })
       .then((status) => {
-        if (active) setOkxConfigured(status.configured);
+        if (!active) return;
+        setOkxConfigured(status.configured);
+        if (status.configured) setOkxStatus("DEMO CONNECTED");
+        else if (status.tradePermission === false) setOkxStatus("READ ONLY");
+        else if (status.accountConnected === false) setOkxStatus("ACCOUNT CHECK FAILED");
+        else setOkxStatus("NOT CONFIGURED");
       })
       .catch((error: unknown) => {
         if (active) {
@@ -437,7 +447,7 @@ function App() {
                   <span className="live-label"><span className="status-dot" />TRADINGVIEW</span>
                   {selectedSymbol === "BTCUSD" && (
                     <span className={`okx-status ${okxConfigured ? "connected" : ""}`}>
-                      OKX {okxConfigured ? "DEMO" : "NOT CONFIGURED"}
+                      OKX {okxStatus}
                     </span>
                   )}
                   <button

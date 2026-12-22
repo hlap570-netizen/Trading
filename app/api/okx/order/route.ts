@@ -27,10 +27,18 @@ export async function POST(request: NextRequest) {
   const secretKey = process.env.OKX_SECRET_KEY;
   const passphrase = process.env.OKX_PASSPHRASE;
   const demoTrading = process.env.OKX_DEMO_TRADING === "true";
+  const tradePermission = process.env.OKX_TRADE_PERMISSION === "true";
 
   if (!demoTrading) {
     return NextResponse.json(
       { error: "OKX demo trading is disabled. Live mainnet orders are not enabled." },
+      { status: 403 },
+    );
+  }
+
+  if (!tradePermission) {
+    return NextResponse.json(
+      { error: "The OKX API key is not enabled for Trade permission. Trading was blocked." },
       { status: 403 },
     );
   }

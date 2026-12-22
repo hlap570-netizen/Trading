@@ -24,7 +24,7 @@ The app uses Supabase email/password authentication and stores each signed-in us
 
 ## OKX demo trading
 
-Create an OKX V5 API key at `https://www.okx.com/account/my-api` or through the OKX app. Enable only `Read` and `Trade` permissions, never `Withdraw`, and bind the key to the server IP if possible. Add the API key, secret key, passphrase, and `OKX_DEMO_TRADING=true` to server environment variables. Keep all OKX secrets out of browser code and Git. The app sends demo trades only to `BTC-USDT` with the OKX `x-simulated-trading: 1` header; live mainnet trading remains disabled.
+Create an OKX V5 API key at `https://www.okx.com/account/my-api` or through the OKX app. Enable only `Read` and `Trade` permissions, never `Withdraw`, and bind the key to the server IP if possible. Add the API key, secret key, passphrase, `OKX_DEMO_TRADING=true`, and `OKX_TRADE_PERMISSION=true` only to server environment variables. Keep all OKX secrets out of browser code and Git. Set `OKX_TRADE_PERMISSION=false` for Read-only keys; the app will block demo orders. The app sends demo trades only to `BTC-USDT` with the OKX `x-simulated-trading: 1` header; live mainnet trading remains disabled.
 
 In Windows PowerShell, use `npm.cmd` instead of `npm` if the execution policy blocks `npm.ps1`.
 
