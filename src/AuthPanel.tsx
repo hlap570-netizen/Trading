@@ -74,9 +74,9 @@ export default function AuthPanel({ serviceError = "" }: AuthPanelProps) {
   return (
     <main className="auth-screen">
       <section className="auth-card" aria-labelledby="auth-title">
-        <a className="brand auth-brand" href="/" aria-label="Northstar home">
-          <span className="brand-mark">N</span>
-          <span>northstar<span className="brand-period">.</span></span>
+        <a className="brand auth-brand" href="/" aria-label="GOLD FX home">
+          <span className="brand-mark">G</span>
+          <span>GOLD FX</span>
         </a>
         <p className="eyebrow">PAPER TRADING</p>
         <h1 id="auth-title">{isSignUp ? "Create your account" : "Welcome back"}</h1>
@@ -118,7 +118,7 @@ export default function AuthPanel({ serviceError = "" }: AuthPanelProps) {
         </form>
 
         <p className="auth-switch">
-          {isSignUp ? "Already have an account?" : "New to Northstar?"}{" "}
+          {isSignUp ? "Already have an account?" : "New to GOLD FX?"}{" "}
           <button
             type="button"
             onClick={() => {

@@ -1,6 +1,5 @@
 export interface Asset {
   symbol: string;
-  tradingViewSymbol: string;
   name: string;
   price: number;
   changePercent: number;
@@ -8,11 +7,11 @@ export interface Asset {
 }
 
 export const assets: Asset[] = [
-  { symbol: "XAUUSD", tradingViewSymbol: "OANDA:XAUUSD", name: "Gold / US Dollar", price: 2652.4, changePercent: 0.82, color: "#d9a441" },
-  { symbol: "EURUSD", tradingViewSymbol: "FX:EURUSD", name: "Euro / US Dollar", price: 1.0842, changePercent: 0.24, color: "#5186e8" },
-  { symbol: "GBPUSD", tradingViewSymbol: "FX:GBPUSD", name: "Pound / US Dollar", price: 1.271, changePercent: -0.18, color: "#8267df" },
-  { symbol: "BTCUSD", tradingViewSymbol: "COINBASE:BTCUSD", name: "Bitcoin / US Dollar", price: 96430, changePercent: 1.46, color: "#ee9b40" },
-  { symbol: "ETHUSD", tradingViewSymbol: "COINBASE:ETHUSD", name: "Ethereum / US Dollar", price: 3524.8, changePercent: -0.63, color: "#7188e7" },
+  { symbol: "XAUUSD", name: "Gold / US Dollar", price: 2652.4, changePercent: 0.82, color: "#d9a441" },
+  { symbol: "EURUSD", name: "Euro / US Dollar", price: 1.0842, changePercent: 0.24, color: "#5186e8" },
+  { symbol: "GBPUSD", name: "Pound / US Dollar", price: 1.271, changePercent: -0.18, color: "#8267df" },
+  { symbol: "BTCUSD", name: "Bitcoin / US Dollar", price: 96430, changePercent: 1.46, color: "#ee9b40" },
+  { symbol: "ETHUSD", name: "Ethereum / US Dollar", price: 3524.8, changePercent: -0.63, color: "#7188e7" },
 ];
 
 export type OrderSide = "buy" | "sell";

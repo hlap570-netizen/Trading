@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "../src/style.css";
 
 export const metadata: Metadata = {
-  title: "Northstar — Paper Trading",
-  description: "A responsive paper-trading dashboard with simulated market prices and orders.",
+  title: "GOLD FX — Paper Trading",
+  description: "GOLD FX trading dashboard with live OKX market data and demo trading.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

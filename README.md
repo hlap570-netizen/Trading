@@ -1,4 +1,4 @@
-# Northstar Paper Trading
+# GOLD FX
 
 A responsive TypeScript trading dashboard for practicing with simulated orders. It runs in a browser on desktop and mobile.
 
@@ -32,4 +32,4 @@ In Windows PowerShell, use `npm.cmd` instead of `npm` if the execution policy bl
 
 ## Demo account
 
-The app starts with a simulated $25,000 paper balance. Paper buys and sells update the paper portfolio and sync to the signed-in user's Supabase account. The selected market uses TradingView's embedded chart; chart data may be delayed. Watchlist quotes and paper-order execution use fixed demo prices. OKX credentials and account data stay server-side; OKX demo order and account endpoints require a valid signed-in Supabase session.
+The app starts with a simulated $25,000 paper balance. Paper buys and sells update the paper portfolio and sync to the signed-in user's Supabase account. The market chart uses OKX spot candle history and a public live WebSocket feed for BTC-USDT, ETH-USDT, and XAUT-USDT (a gold-backed token proxy). EURUSD and GBPUSD are not available as OKX spot pairs and remain paper-only. The app routes BTCUSD market orders to OKX Demo; other orders remain paper trades. OKX credentials and account data stay server-side; private OKX demo order and account endpoints require a valid signed-in Supabase session.
