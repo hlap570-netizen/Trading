@@ -553,12 +553,16 @@ function MarketChart({ asset }: { asset: Asset }) {
         <div><span className="chart-symbol">{asset.symbol}</span><span className="chart-market-name">{asset.name}</span></div>
         <span className="chart-provider">TradingView</span>
       </div>
-      <div
-        className="tradingview-widget-container"
-        ref={chartContainer}
-        role="region"
-        aria-label={`TradingView chart for ${asset.symbol}`}
-      />
+      <div className="tradingview-chart-frame">
+        <div className="tradingview-embed-boundary">
+          <div
+            className="tradingview-widget-container"
+            ref={chartContainer}
+            role="region"
+            aria-label={`TradingView chart for ${asset.symbol}`}
+          />
+        </div>
+      </div>
       {chartLoadError && <p className="chart-load-error" role="alert">TradingView could not load. Check your connection or open the chart directly.</p>}
     </div>
   );
