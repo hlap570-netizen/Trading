@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { getSupabaseClient, isSupabaseConfigured } from "./supabase";
 
 interface AuthPanelProps {
@@ -8,12 +9,42 @@ interface AuthPanelProps {
 }
 
 export default function AuthPanel({ serviceError = "" }: AuthPanelProps) {
+  const router = useRouter();
   const [isSignUp, setIsSignUp] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+
+    let active = true;
+    const supabase = getSupabaseClient();
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (active && session) router.replace("/dashboard");
+    });
+
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (!active) return;
+      if (error) {
+        console.error("Could not check the Supabase session on the sign-in page.", error);
+        setError("Your sign-in session could not be checked. Please try again.");
+      } else if (data.session) {
+        router.replace("/dashboard");
+      }
+    }).catch((error: unknown) => {
+      if (!active) return;
+      console.error("Could not check the Supabase session on the sign-in page.", error);
+      setError("Your sign-in session could not be checked. Please try again.");
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [router]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

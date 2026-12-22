@@ -16,6 +16,8 @@ npm run build
 npm test
 ```
 
+The public welcome page is `/`, sign-in and registration are at `/login`, and the authenticated paper-trading dashboard is at `/dashboard`.
+
 ## Supabase setup
 
 The app uses Supabase email/password authentication and stores each signed-in user's simulated paper account in `public.paper_accounts`. Copy `.env.example` to `.env.local` and set the Supabase project URL and publishable key. Before signing in, run the SQL in `supabase/migrations/20261222113000_create_paper_accounts.sql` in the Supabase SQL Editor. The table uses row-level security so authenticated users can only access their own account.

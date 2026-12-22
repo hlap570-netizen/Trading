@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import type { User } from "@supabase/supabase-js";
-import AuthPanel from "./AuthPanel";
+import { useRouter } from "next/navigation";
 import { getSupabaseClient, isSupabaseConfigured, serializeAccount } from "./supabase";
 import {
   assets,
@@ -91,6 +91,7 @@ function formatQuantity(value: number): string {
 }
 
 function App() {
+  const router = useRouter();
   const [account, setAccount] = useState<Account>(createAccount);
   const [storageWarning, setStorageWarning] = useState("");
   const [selectedSymbol, setSelectedSymbol] = useState(assets[0].symbol);
@@ -142,6 +143,10 @@ function App() {
       subscription.unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    if (authReady && !user) router.replace("/login");
+  }, [authReady, user, router]);
 
   useEffect(() => {
     if (!user) {
@@ -264,7 +269,7 @@ function App() {
   }, [account]);
 
   if (!isSupabaseConfigured) {
-    return <AuthPanel serviceError="Supabase is not configured. Add the project URL and publishable key to .env.local, then restart the app." />;
+    return <div className="auth-screen"><p className="auth-loading">Supabase is not configured. Add the project URL and publishable key to .env.local, then restart the app.</p></div>;
   }
 
   if (!authReady) {
@@ -272,7 +277,7 @@ function App() {
   }
 
   if (!user) {
-    return <AuthPanel serviceError={authError} />;
+    return <div className="auth-screen"><p className="auth-loading">{authError || "Redirecting to sign in…"}</p></div>;
   }
 
   if (accountLoadError) {
