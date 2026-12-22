@@ -172,6 +172,8 @@ h1 { color: #222e40; font: 700 24px "Manrope", sans-serif; letter-spacing: -.7px
 .market-symbol-select select { appearance: auto; background: #fff; border: 1px solid #e4e9ef; border-radius: 6px; color: #536174; font-size: 9px; height: 32px; max-width: 220px; padding: 0 8px; }
 .place-trade-button { align-items: center; background: #229e73; border: 0; border-radius: 6px; color: #fff; display: inline-flex; font-size: 9px; font-weight: 700; height: 32px; justify-content: center; padding: 0 12px; white-space: nowrap; }
 .place-trade-button:hover { background: #1d8d67; }
+.okx-status { align-items: center; background: #f1f3f6; border-radius: 4px; color: #8994a2; display: flex; font-size: 7px; font-weight: 700; height: 32px; letter-spacing: .55px; padding: 0 8px; white-space: nowrap; }
+.okx-status.connected { background: #eef9f4; color: #26815f; }
 .market-content { display: flex; flex-direction: column; margin-top: 10px; }
 .asset-badge { align-items: center; background: color-mix(in srgb, var(--asset-color), white 88%); border-radius: 7px; color: var(--asset-color); display: flex; flex: 0 0 auto; font-size: 11px; font-weight: 700; height: 30px; justify-content: center; width: 30px; }
 .asset-copy, .watch-quote { display: grid; gap: 3px; min-width: 0; }

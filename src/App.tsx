@@ -106,7 +106,29 @@ function App() {
   const [accountLoadError, setAccountLoadError] = useState("");
   const [accountReload, setAccountReload] = useState(0);
   const [legacyAccountOwnerId, setLegacyAccountOwnerId] = useState<string | null>(null);
+  const [okxConfigured, setOkxConfigured] = useState(false);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    let active = true;
+    void fetch("/api/okx/status", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("OKX status request failed.");
+        return response.json() as Promise<{ configured: boolean }>;
+      })
+      .then((status) => {
+        if (active) setOkxConfigured(status.configured);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          console.error("Could not load OKX status.", error);
+          setOkxConfigured(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!tradeTicketOpen) return;
@@ -290,11 +312,36 @@ function App() {
     return <div className="auth-screen"><p className="auth-loading">Loading your paper account…</p></div>;
   }
 
-  function submitOrder(event: FormEvent<HTMLFormElement>) {
+  async function submitOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!user) {
       router.push("/login");
       return;
+    }
+
+    if (selectedSymbol === "BTCUSD" && okxConfigured) {
+      try {
+        const response = await fetch("/api/okx/order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            instId: "BTC-USDT",
+            side,
+            ordType: "market",
+            sz: quantity,
+            tdMode: "cash",
+          }),
+        });
+        const payload = await response.json() as { error?: string; ok?: boolean; ordId?: string };
+        if (!response.ok || !payload.ok) throw new Error(payload.error || "OKX demo order failed.");
+        setTradeTicketOpen(false);
+        setNotice(`OKX demo ${side} submitted${payload.ordId ? ` · Order ${payload.ordId}` : ""}.`);
+        return;
+      } catch (error) {
+        console.error("Could not submit OKX demo order.", error);
+        setNotice(error instanceof Error ? error.message : "OKX demo order failed.");
+        return;
+      }
     }
 
     const result = placePaperOrder(account, selectedAsset, side, Number(quantity));
@@ -388,6 +435,11 @@ function App() {
                     </select>
                   </label>
                   <span className="live-label"><span className="status-dot" />TRADINGVIEW</span>
+                  {selectedSymbol === "BTCUSD" && (
+                    <span className={`okx-status ${okxConfigured ? "connected" : ""}`}>
+                      OKX {okxConfigured ? "DEMO" : "NOT CONFIGURED"}
+                    </span>
+                  )}
                   <button
                     className="place-trade-button"
                     type="button"
@@ -418,6 +470,7 @@ function App() {
               <TradeTicket
                 account={visibleAccount}
                 isAuthenticated={Boolean(user)}
+                okxConfigured={okxConfigured}
                 asset={selectedAsset}
                 side={side}
                 quantity={quantity}
@@ -593,6 +646,7 @@ function MarketChart({ asset }: { asset: Asset }) {
 function TradeTicket({
   account,
   isAuthenticated,
+  okxConfigured,
   asset,
   side,
   quantity,
@@ -603,6 +657,7 @@ function TradeTicket({
 }: {
   account: Account;
   isAuthenticated: boolean;
+  okxConfigured: boolean;
   asset: Asset;
   side: OrderSide;
   quantity: string;
@@ -618,7 +673,7 @@ function TradeTicket({
   return (
     <aside className="panel ticket-panel trade-ticket-drawer" id="trade-ticket" aria-label="Place a trade">
       <div className="panel-header ticket-heading">
-        <div><h2>Place a trade</h2><p>Paper orders fill at demo price</p></div>
+        <div><h2>Place a trade</h2><p>{asset.symbol === "BTCUSD" && okxConfigured ? "OKX demo order" : "Paper orders fill at demo price"}</p></div>
         <button className="ticket-close" type="button" aria-label="Close place trade panel" onClick={onClose}>×</button>
       </div>
       <form onSubmit={onSubmit}>

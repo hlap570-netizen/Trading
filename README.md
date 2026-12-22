@@ -22,6 +22,10 @@ The paper-trading dashboard is the home page at `/`. Guests can browse the demo 
 
 The app uses Supabase email/password authentication and stores each signed-in user's simulated paper account in `public.paper_accounts`. Copy `.env.example` to `.env.local` and set the Supabase project URL and publishable key. Before signing in, run the SQL in `supabase/migrations/20261222113000_create_paper_accounts.sql` in the Supabase SQL Editor. The table uses row-level security so authenticated users can only access their own account.
 
+## OKX demo trading
+
+Create an OKX V5 API key at `https://www.okx.com/account/my-api` or through the OKX app. Enable only `Read` and `Trade` permissions, never `Withdraw`, and bind the key to the server IP if possible. Add the API key, secret key, passphrase, and `OKX_DEMO_TRADING=true` to server environment variables. Keep all OKX secrets out of browser code and Git. The app sends demo trades only to `BTC-USDT` with the OKX `x-simulated-trading: 1` header; live mainnet trading remains disabled.
+
 In Windows PowerShell, use `npm.cmd` instead of `npm` if the execution policy blocks `npm.ps1`.
 
 ## Demo account
