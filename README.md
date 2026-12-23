@@ -1,6 +1,6 @@
 # GOLD FX
 
-A responsive TypeScript trading dashboard for practicing with simulated orders. It runs in a browser on desktop and mobile.
+A responsive TypeScript trading dashboard for practicing with simulated orders. Its phone layout puts the chart, paper balance, and quick Buy/Sell controls first; it runs in a browser on desktop and mobile.
 
 ## Run locally
 
@@ -32,4 +32,8 @@ In Windows PowerShell, use `npm.cmd` instead of `npm` if the execution policy bl
 
 ## Demo account
 
-The app starts with a simulated $25,000 paper balance. Paper buys and sells update the paper portfolio and sync to the signed-in user's Supabase account. The market chart uses TradingView's embedded advanced chart for gold, forex, and crypto symbols; chart data may be delayed. The app routes BTCUSD market orders to OKX Demo; other orders remain paper trades. OKX credentials and account data stay server-side; private OKX demo order and account endpoints require a valid signed-in Supabase session.
+The app starts with a simulated 25,000 USDT paper balance. Paper buys and sells update the paper portfolio and sync to the signed-in user's Supabase account. The market chart uses TradingView's embedded advanced chart for gold, forex, and crypto symbols; chart data may be delayed. The app routes BTCUSD market orders to OKX Demo; other orders remain paper trades. OKX credentials and account data stay server-side; private OKX demo order and account endpoints require a valid signed-in Supabase session.
+
+## Paper USDT deposits and withdrawals
+
+Signed-in users can add or withdraw simulated USDT from their paper account. Withdrawals are limited to available paper cash, and recent cash transactions are stored with that user's paper account. These controls do not connect to OKX funding, a wallet, bank, or payment provider and do not move real money. OKX Demo balances remain separate from the paper balance.

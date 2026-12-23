@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assets, createAccount, placePaperOrder } from "./trading";
+import { assets, changePaperCash, createAccount, placePaperOrder } from "./trading";
 
 const gold = assets[0];
 
@@ -37,5 +37,38 @@ describe("paper order execution", () => {
 
     expect(sold.account.cash).toBeCloseTo(25000);
     expect(sold.account.positions).toEqual([]);
+  });
+});
+
+describe("simulated USDT cash transactions", () => {
+  it("adds a deposit to the balance and records it", () => {
+    const result = changePaperCash(createAccount(), "deposit", 125, "deposit-1");
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.account.cash).toBe(25125);
+    expect(result.account.cashTransactions).toEqual([
+      { id: "deposit-1", type: "deposit", amount: 125, createdAt: expect.any(String) },
+    ]);
+  });
+
+  it("rejects invalid amounts and withdrawals above available cash", () => {
+    const account = createAccount();
+    expect(changePaperCash(account, "deposit", 0).ok).toBe(false);
+    expect(changePaperCash(account, "deposit", Number.POSITIVE_INFINITY).ok).toBe(false);
+    expect(changePaperCash(account, "withdrawal", account.cash + 1).ok).toBe(false);
+  });
+
+  it("withdraws available cash without dropping the transaction history on later trades", () => {
+    const withdrawal = changePaperCash(createAccount(), "withdrawal", 100, "withdrawal-1");
+    expect(withdrawal.ok).toBe(true);
+    if (!withdrawal.ok) return;
+
+    const order = placePaperOrder(withdrawal.account, gold, "buy", 1, "order-1");
+    expect(order.ok).toBe(true);
+    if (!order.ok) return;
+
+    expect(order.account.cashTransactions).toEqual(withdrawal.account.cashTransactions);
+    expect(order.account.cash).toBeCloseTo(25000 - 100 - gold.price);
   });
 });

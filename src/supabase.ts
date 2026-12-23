@@ -36,5 +36,11 @@ export function serializeAccount(account: Account): Json {
       status: order.status,
       createdAt: order.createdAt,
     })),
+    cashTransactions: (account.cashTransactions ?? []).map((transaction) => ({
+      id: transaction.id,
+      type: transaction.type,
+      amount: transaction.amount,
+      createdAt: transaction.createdAt,
+    })),
   };
 }

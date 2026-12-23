@@ -198,6 +198,40 @@ h1 { color: #222e40; font: 700 24px "Manrope", sans-serif; letter-spacing: -.7px
 .chart-load-error { color: #a8474f; font-size: 9px; margin: 8px 0; }
 .market-disclaimer { border-top: 1px solid #f0f2f5; color: #a0a9b5; font-size: 8px; margin: 11px 0 0; padding-top: 9px; }
 
+.cash-management-panel { margin: 15px 0; padding: 16px 17px; }
+.cash-management-header { align-items: center; display: flex; gap: 12px; justify-content: space-between; }
+.cash-management-header h2 { color: #2a3547; font: 700 13px "Manrope", sans-serif; margin: 0; }
+.cash-management-header p, .cash-management-hint { color: #98a2af; font-size: 9px; line-height: 1.5; margin: 4px 0 0; }
+.cash-management-balance { color: #263246; font: 700 17px "Manrope", sans-serif; white-space: nowrap; }
+.cash-management-actions, .cash-transaction-actions { display: flex; gap: 8px; margin-top: 13px; }
+.cash-management-actions button, .cash-confirm-button, .cash-cancel-button {
+  border: 1px solid #d9f1e7;
+  border-radius: 5px;
+  font-size: 9px;
+  font-weight: 600;
+  min-height: 31px;
+  padding: 0 11px;
+}
+.cash-management-actions button, .cash-confirm-button { background: #eef9f4; color: #26815f; }
+.cash-cancel-button { background: #fff; border-color: #e4e9ef; color: #758193; }
+.cash-management-actions button:disabled { cursor: wait; opacity: .6; }
+.cash-transaction-form { background: #fafbfc; border: 1px solid #edf0f4; border-radius: 7px; display: grid; gap: 8px; margin-top: 13px; max-width: 420px; padding: 12px; }
+.cash-transaction-form label { color: #677486; font-size: 9px; font-weight: 600; }
+.cash-amount-field { align-items: center; background: #fff; border: 1px solid #e7ebf0; border-radius: 6px; display: flex; height: 36px; padding: 0 10px; }
+.cash-amount-field:focus-within { border-color: #73c9a7; box-shadow: 0 0 0 2px #e3f6ee; }
+.cash-amount-field input { background: transparent; border: 0; color: #354256; flex: 1; font-size: 10px; min-width: 0; outline: 0; }
+.cash-amount-field span { color: #9aa4b1; font-size: 8px; }
+.cash-transaction-form .cash-management-hint { margin: 0; }
+.cash-transaction-error { background: #fff3f2; border-radius: 5px; color: #a8474f; font-size: 9px; margin: 0; padding: 8px; }
+.cash-transaction-actions { justify-content: flex-end; margin-top: 2px; }
+.cash-activity { border-top: 1px solid #edf0f4; margin-top: 14px; padding-top: 12px; }
+.cash-activity h3 { color: #364255; font: 700 10px "Manrope", sans-serif; margin: 0; }
+.cash-activity ul { list-style: none; margin: 5px 0 0; padding: 0; }
+.cash-activity li { align-items: center; border-bottom: 1px solid #f1f3f5; display: flex; font-size: 9px; justify-content: space-between; padding: 8px 0; }
+.cash-activity li:last-child { border-bottom: 0; }
+.cash-activity li > span { display: grid; gap: 3px; }
+.cash-activity li > span strong { color: #475468; font-size: 9px; font-weight: 600; }
+.cash-activity li small { color: #9da6b2; font-size: 8px; }
 .okx-portfolio-panel { margin: 15px 0; padding: 16px 17px; }
 .okx-portfolio-header { gap: 12px; }
 .okx-portfolio-actions { align-items: center; display: flex; gap: 10px; }
@@ -290,6 +324,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .order-total strong { color: #536074; font-size: 9px; font-weight: 600; }
 .page-footer { color: #a3acb7; display: flex; font-size: 8px; justify-content: space-between; padding: 19px 2px 0; }
 .mobile-nav { display: none; }
+.mobile-funds-bar, .mobile-order-panel { display: none; }
 
 @media (min-width: 1500px) {
   .page-content { padding-left: 48px; padding-right: 48px; }
@@ -328,29 +363,43 @@ tbody tr:last-child td { border-bottom: 0; }
   .bottom-grid { grid-template-columns: minmax(0, 1fr); }
   .table-panel { min-height: 185px; }
   .activity-panel { min-height: 160px; }
-  .mobile-nav { align-items: center; background: #fff; border-top: 1px solid #e9edf2; bottom: 0; display: flex; height: 58px; justify-content: space-around; left: 0; padding-bottom: env(safe-area-inset-bottom); position: fixed; right: 0; z-index: 5; }
-  .mobile-nav a { align-items: center; color: #909baa; display: flex; flex-direction: column; font-size: 8px; gap: 3px; justify-content: center; min-width: 54px; }
+  .mobile-nav { align-items: center; background: #202535; border-top: 1px solid #343b4e; bottom: 0; display: flex; height: 58px; justify-content: space-around; left: 0; padding-bottom: env(safe-area-inset-bottom); position: fixed; right: 0; z-index: 5; }
+  .mobile-nav a { align-items: center; color: #929db1; display: flex; flex-direction: column; font-size: 8px; gap: 3px; justify-content: center; min-width: 54px; }
   .mobile-nav a span { font-size: 17px; line-height: 17px; }
   .mobile-nav a.mobile-nav-active { color: #259d75; font-weight: 600; }
 }
 
 @media (max-width: 640px) {
+  body, .app-shell, .main-content { background: #171b27; color: #eef2f8; }
   .market-chart-header { align-items: flex-start; }
-  .market-chart-controls { align-items: flex-end; flex-wrap: wrap; justify-content: flex-end; }
-  .market-symbol-select { max-width: 150px; }
-  .market-symbol-select select { max-width: 150px; }
-  .place-trade-button { height: 32px; }
+  .market-chart-header > div:first-child { display: none; }
+  .market-chart-controls { align-items: center; flex-wrap: nowrap; justify-content: space-between; width: 100%; }
+  .market-symbol-select { max-width: 220px; }
+  .market-symbol-select span { display: none; }
+  .market-symbol-select select { background: #292f3f; border-color: #3b4254; color: #eff2f7; font-size: 10px; height: 34px; max-width: 220px; }
+  .live-label, .okx-status, .place-trade-button { display: none; }
   .trade-drawer-backdrop { inset: 55px 0 0; }
   .trade-ticket-drawer { bottom: 68px; left: 10px; right: 10px; top: auto; width: auto; }
+  .trade-drawer-backdrop, .trade-ticket-drawer { display: none; }
   .demo-pill { display: none; }
   .sign-in-link { font-size: 8px; padding: 7px 8px; }
   html { scroll-padding-top: 65px; }
-  .topbar { height: 55px; padding: 0 16px; }
+  .topbar { background: #202535; border-color: #30384b; height: 55px; padding: 0 16px; }
+  .mobile-brand { color: #f1f4f9; }
   .topbar-right { gap: 10px; }
   .demo-pill { font-size: 7px; padding: 6px 8px; }
   .account-email { display: none; }
-  .avatar { height: 27px; width: 27px; }
-  .page-content { padding: 23px 14px 81px; }
+  .avatar { background: #30384b; color: #e8edf5; height: 27px; width: 27px; }
+  .sign-in-link { background: #1d4337; border-color: #315d4c; color: #a6e4c9; }
+  .page-content { padding: 9px 10px 81px; }
+  .mobile-funds-bar { align-items: center; background: #242a3a; border: 1px solid #343b4e; border-radius: 8px; display: flex; justify-content: space-between; margin-bottom: 9px; padding: 9px 10px; }
+  .mobile-funds-balance { display: grid; gap: 4px; min-width: 0; }
+  .mobile-funds-balance span { color: #9ba6ba; font-size: 7px; font-weight: 700; letter-spacing: .7px; }
+  .mobile-funds-balance strong { color: #f3f5f9; font: 700 15px "Manrope", sans-serif; white-space: nowrap; }
+  .mobile-funds-actions { display: flex; gap: 6px; }
+  .mobile-funds-actions button { background: #15a66e; border: 0; border-radius: 5px; color: #fff; font-size: 8px; font-weight: 700; min-height: 31px; padding: 0 10px; }
+  .mobile-funds-actions button + button { background: #343b4e; color: #e1e6ef; }
+  .mobile-funds-actions button:disabled { cursor: wait; opacity: .6; }
   .welcome-row { align-items: flex-start; margin-bottom: 18px; }
   h1 { font-size: 20px; }
   .subheading { font-size: 10px; line-height: 1.5; max-width: 240px; }
@@ -367,14 +416,58 @@ tbody tr:last-child td { border-bottom: 0; }
   .metric-heading { font-size: 8px; }
   .metric-icon { height: 23px; width: 23px; }
   .metric-value { font-size: 17px; margin-top: 12px; }
+  .cash-management-panel { padding: 13px 11px; }
+  .cash-management-balance { font-size: 13px; }
   .metric-foot { font-size: 7px; margin-top: 9px; }
   .neutral-change { font-size: 7px; padding: 3px 4px; }
   .small-metric { font-size: 8px; }
   .cash-track { width: 36px; }
-  .trade-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 11px; }
-  .market-panel { padding: 14px 12px 10px; }
+  .trade-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 0; }
+  .market-panel { background: #1f2433; border-color: #30374a; padding: 9px 10px 8px; }
   .panel-header h2 { font-size: 12px; }
-  .market-content { gap: 9px; margin-top: 11px; }
+  .market-content { gap: 9px; margin-top: 5px; }
+  .chart-topline { display: none; }
+  .chart-area { min-height: 0; padding: 0; }
+  .tradingview-chart-frame { height: min(36vh, 350px); margin-top: 0; min-height: 250px; }
+  .market-disclaimer { border-color: #343b4e; color: #909bad; font-size: 7px; margin-top: 7px; padding-top: 6px; }
+  .mobile-order-panel { background: #242a3a; border: 1px solid #343b4e; border-radius: 9px; display: block; margin-top: 9px; padding: 12px; }
+  .mobile-order-summary { align-items: center; border-bottom: 1px solid #383f52; display: flex; justify-content: space-between; margin-bottom: 10px; padding-bottom: 10px; }
+  .mobile-order-summary > div { display: grid; gap: 4px; min-width: 0; }
+  .mobile-order-summary > div span { color: #8e9ab0; font-size: 7px; font-weight: 700; letter-spacing: .6px; }
+  .mobile-order-summary > div strong { color: #eef2f8; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mobile-order-summary > strong { color: #c7d0df; font-size: 10px; white-space: nowrap; }
+  .mobile-order-panel > label { color: #aab4c5; display: flex; font-size: 8px; justify-content: space-between; margin-bottom: 5px; }
+  .mobile-order-panel > label span { color: #8792a7; }
+  .mobile-quantity-field { align-items: center; background: #1b202e; border: 1px solid #3b4254; border-radius: 6px; display: flex; height: 36px; padding: 0 10px; }
+  .mobile-quantity-field:focus-within { border-color: #43bd8c; }
+  .mobile-quantity-field input { background: transparent; border: 0; color: #f1f4f8; flex: 1; font-size: 12px; min-width: 0; outline: 0; }
+  .mobile-quantity-field span { color: #97a2b5; font-size: 8px; }
+  .mobile-buying-power { align-items: center; color: #929db1; display: flex; font-size: 8px; justify-content: space-between; margin: 9px 0; }
+  .mobile-buying-power strong { color: #dce3ed; font-size: 9px; }
+  .mobile-order-actions { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; }
+  .mobile-order-actions button { align-items: center; border: 0; border-radius: 6px; color: #fff; display: flex; font-size: 15px; font-weight: 700; justify-content: space-between; min-height: 49px; padding: 0 13px; }
+  .mobile-buy-button { background: #13a76d; }
+  .mobile-sell-button { background: #e65054; }
+  .mobile-order-actions button span { align-items: center; background: #ffffff30; border-radius: 50%; display: inline-flex; font-size: 13px; height: 25px; justify-content: center; width: 25px; }
+  .mobile-order-actions button:disabled { cursor: wait; opacity: .6; }
+  .mobile-order-panel > p { color: #8d98ab; font-size: 7px; margin: 8px 0 0; text-align: center; }
+  .metric-card, .cash-management-panel, .okx-portfolio-panel, .table-panel, .activity-panel { background: #202637; border-color: #30384b; color: #e4eaf3; }
+  .balance-card { background: linear-gradient(110deg, #202637 0%, #202637 64%, #1d302f 100%); }
+  .metric-heading, .metric-foot, .panel-header p, .page-footer { color: #9ba6b8; }
+  .metric-value, .panel-header h2, .cash-management-header h2, .cash-activity h3 { color: #e8edf5; }
+  .metric-icon { background: #30384b; color: #bbc5d4; }
+  .cash-management-header p, .cash-management-hint, .okx-empty-message, .okx-pnl-note { color: #a1acc0; }
+  .cash-management-balance { color: #f0f3f8; }
+  .cash-activity li { border-color: #343b4e; }
+  .cash-activity li > span strong { color: #e0e6ef; }
+  .cash-activity li small { color: #98a3b6; }
+  .okx-subpanel, .okx-balance-card { background: #242a3a; border-color: #343b4e; }
+  .okx-balance-card > span, .okx-balance-card > small, .okx-subpanel-heading > span { color: #a1acc0; }
+  .okx-balance-card > strong, .okx-subpanel-heading h3 { color: #e4eaf3; }
+  th { border-color: #343b4e; color: #a1acc0; }
+  td { border-color: #343b4e; color: #c6cfdd; }
+  .table-asset strong, .order-description strong { color: #e0e6ef; }
+  .table-asset small, .order-description small, .order-total small { color: #9ba6b8; }
   .watchlist { gap: 5px; padding-bottom: 7px; }
   .watch-item { flex-basis: 142px; gap: 5px; padding: 7px 3px; }
   .asset-badge { border-radius: 6px; height: 24px; width: 24px; }
@@ -384,8 +477,8 @@ tbody tr:last-child td { border-bottom: 0; }
   .watch-quote small { font-size: 7px; }
   .chart-symbol { font-size: 9px; margin-right: 4px; }
   .chart-market-name { display: none; }
-  .chart-area { min-height: 330px; }
-  .tradingview-chart-frame { height: 290px; }
+  .chart-area { min-height: 0; }
+  .tradingview-chart-frame { height: min(36vh, 350px); min-height: 250px; }
   .market-disclaimer { font-size: 7px; line-height: 1.5; }
   .ticket-panel { padding: 14px 13px 12px; }
   .ticket-heading { margin-bottom: 12px; }

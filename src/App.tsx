@@ -7,10 +7,13 @@ import { useRouter } from "next/navigation";
 import { getSupabaseClient, isSupabaseConfigured, serializeAccount } from "./supabase";
 import {
   assets,
+  changePaperCash,
   createAccount,
   placePaperOrder,
   type Account,
   type Asset,
+  type CashTransaction,
+  type CashTransactionType,
   type OrderSide,
   type PaperOrder,
   type Position,
@@ -27,6 +30,7 @@ function isAccount(value: unknown): value is Account {
   return (
     typeof account.cash === "number" &&
     Number.isFinite(account.cash) &&
+    account.cash >= 0 &&
     Array.isArray(account.positions) &&
     account.positions.every((position: unknown) => {
       if (!position || typeof position !== "object") return false;
@@ -47,7 +51,17 @@ function isAccount(value: unknown): value is Account {
         typeof item.total === "number" && Number.isFinite(item.total) &&
         item.status === "filled" &&
         typeof item.createdAt === "string";
-    })
+    }) &&
+    (account.cashTransactions === undefined ||
+      (Array.isArray(account.cashTransactions) &&
+        account.cashTransactions.every((transaction: unknown) => {
+          if (!transaction || typeof transaction !== "object") return false;
+          const item = transaction as Partial<CashTransaction>;
+          return typeof item.id === "string" &&
+            (item.type === "deposit" || item.type === "withdrawal") &&
+            typeof item.amount === "number" && Number.isFinite(item.amount) && item.amount > 0 &&
+            typeof item.createdAt === "string";
+        })))
   );
 }
 
@@ -58,7 +72,11 @@ function readSavedAccount(key = storageKey): { account: Account; warning: string
 
     const account: unknown = JSON.parse(stored);
     if (!isAccount(account)) throw new Error("Saved account data has an unexpected format.");
-    return { account, warning: "", found: true };
+    return {
+      account: { ...account, cashTransactions: account.cashTransactions ?? [] },
+      warning: "",
+      found: true,
+    };
   } catch (error) {
     console.error("Could not load the saved paper-trading account.", error);
     return {
@@ -86,6 +104,13 @@ function formatMoney(value: number): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+}
+
+function formatUsdt(value: number): string {
+  return `${value.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 6,
+  })} USDT`;
 }
 
 function formatQuantity(value: number): string {
@@ -155,6 +180,9 @@ function App() {
   const [quantity, setQuantity] = useState("1");
   const [notice, setNotice] = useState("");
   const [tradeTicketOpen, setTradeTicketOpen] = useState(false);
+  const [cashAction, setCashAction] = useState<CashTransactionType | null>(null);
+  const [cashAmount, setCashAmount] = useState("");
+  const [cashError, setCashError] = useState("");
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(isSupabaseConfigured);
   const [authError, setAuthError] = useState("");
@@ -328,10 +356,14 @@ function App() {
         let migrateLegacyAccount = false;
 
         if (data) {
-          if (!isAccount(data.account)) {
+          const savedAccount: unknown = data.account;
+          if (!isAccount(savedAccount)) {
             throw new Error("The saved cloud account has an unexpected format.");
           }
-          nextAccount = data.account;
+          nextAccount = {
+            ...savedAccount,
+            cashTransactions: savedAccount.cashTransactions ?? [],
+          };
         } else {
           const userAccount = readSavedAccount(`${storageKey}:${authenticatedUser.id}`);
           const savedAccount = userAccount.found ? userAccount : readSavedAccount();
@@ -442,8 +474,55 @@ function App() {
     return <div className="auth-screen"><p className="auth-loading">Loading your paper account…</p></div>;
   }
 
-  async function submitOrder(event: FormEvent<HTMLFormElement>) {
+  function openCashAction(action: CashTransactionType) {
+    if (!user) {
+      router.push("/login");
+      return;
+    }
+
+    setCashError("");
+    setCashAmount("");
+    setCashAction(action);
+  }
+
+  function openMobileCashAction(action: CashTransactionType) {
+    if (!user) {
+      router.push("/login");
+      return;
+    }
+
+    openCashAction(action);
+    document.getElementById("cash-management")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  function submitCashTransaction(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!user) {
+      router.push("/login");
+      return;
+    }
+    if (!cashAction) {
+      setCashError("Choose deposit or withdrawal.");
+      return;
+    }
+
+    const amount = Number(cashAmount);
+    const result = changePaperCash(account, cashAction, amount);
+    if (!result.ok) {
+      setCashError(result.error);
+      return;
+    }
+
+    setAccount(result.account);
+    setCashAction(null);
+    setCashAmount("");
+    setCashError("");
+    setNotice(
+      `${cashAction === "deposit" ? "Added" : "Withdrew"} ${formatUsdt(amount)} in your simulated account.`,
+    );
+  }
+
+  async function placeOrder(orderSide: OrderSide) {
     if (!user) {
       router.push("/login");
       return;
@@ -460,7 +539,7 @@ function App() {
           },
           body: JSON.stringify({
             instId: "BTC-USDT",
-            side,
+            side: orderSide,
             ordType: "market",
             sz: quantity,
             tdMode: "cash",
@@ -471,7 +550,7 @@ function App() {
           throw new Error(responseError(payload, "OKX demo order failed."));
         }
         setTradeTicketOpen(false);
-        setNotice(`OKX demo ${side} submitted${typeof payload.ordId === "string" ? ` · Order ${payload.ordId}` : ""}.`);
+        setNotice(`OKX demo ${orderSide} submitted${typeof payload.ordId === "string" ? ` · Order ${payload.ordId}` : ""}.`);
         setOkxPortfolioRefresh((refresh) => refresh + 1);
         return;
       } catch (error) {
@@ -481,7 +560,7 @@ function App() {
       }
     }
 
-    const result = placePaperOrder(account, selectedAsset, side, Number(quantity));
+    const result = placePaperOrder(account, selectedAsset, orderSide, Number(quantity));
     if (!result.ok) {
       setNotice(result.error);
       return;
@@ -490,8 +569,13 @@ function App() {
     setAccount(result.account);
     setTradeTicketOpen(false);
     setNotice(
-      `${side === "buy" ? "Bought" : "Sold"} ${formatQuantity(result.order.quantity)} ${selectedAsset.symbol} at ${formatPrice(result.order.price, selectedAsset.symbol)}.`,
+      `${orderSide === "buy" ? "Bought" : "Sold"} ${formatQuantity(result.order.quantity)} ${selectedAsset.symbol} at ${formatPrice(result.order.price, selectedAsset.symbol)}.`,
     );
+  }
+
+  function submitOrder(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void placeOrder(side);
   }
 
   async function signOut() {
@@ -514,6 +598,7 @@ function App() {
         <div className="sidebar-label">WORKSPACE</div>
         <nav className="side-nav" aria-label="Main navigation">
           <a className="nav-item active" href="#overview"><span className="nav-icon">⌂</span>Overview</a>
+          <a className="nav-item" href="#cash-management"><span className="nav-icon">$</span>USDT funds</a>
           <a className="nav-item" href="#markets"><span className="nav-icon">◷</span>Markets</a>
           <a className="nav-item" href="#positions"><span className="nav-icon">▤</span>Portfolio</a>
           <a className="nav-item" href="#okx-portfolio"><span className="nav-icon">◎</span>OKX Demo</a>
@@ -555,6 +640,21 @@ function App() {
               <button onClick={() => setNotice("")} aria-label="Dismiss message">×</button>
             </div>
           )}
+
+          <div className="mobile-funds-bar" aria-label="Simulated USDT balance">
+            <div className="mobile-funds-balance">
+              <span>PAPER BALANCE</span>
+              <strong>{formatUsdt(visibleAccount.cash)}</strong>
+            </div>
+            <div className="mobile-funds-actions">
+              <button type="button" onClick={() => openMobileCashAction("deposit")} disabled={authLoading}>
+                Deposit
+              </button>
+              <button type="button" onClick={() => openMobileCashAction("withdrawal")} disabled={authLoading}>
+                Withdraw
+              </button>
+            </div>
+          </div>
 
           <section className="trade-layout" id="markets">
             <article className="panel market-panel">
@@ -604,6 +704,42 @@ function App() {
 
           </section>
 
+          <section className="mobile-order-panel" aria-label="Quick paper order">
+            <div className="mobile-order-summary">
+              <div>
+                <span>SIMULATED MARKET ORDER</span>
+                <strong>{tradeAsset.symbol} · {tradeAsset.name}</strong>
+              </div>
+              <strong>{formatPrice(tradeAsset.price, tradeAsset.symbol)}</strong>
+            </div>
+            <label htmlFor="mobile-order-quantity">Quantity <span>{tradeAsset.symbol.slice(0, 3)}</span></label>
+            <div className="mobile-quantity-field">
+              <input
+                id="mobile-order-quantity"
+                type="number"
+                inputMode="decimal"
+                min="0.000001"
+                step="any"
+                value={quantity}
+                onChange={(event) => setQuantity(event.target.value)}
+              />
+              <span>{tradeAsset.symbol.slice(0, 3)}</span>
+            </div>
+            <div className="mobile-buying-power">
+              <span>Paper buying power</span>
+              <strong>{formatUsdt(visibleAccount.cash)}</strong>
+            </div>
+            <div className="mobile-order-actions">
+              <button type="button" className="mobile-buy-button" onClick={() => void placeOrder("buy")} disabled={authLoading}>
+                Buy <span aria-hidden="true">↑</span>
+              </button>
+              <button type="button" className="mobile-sell-button" onClick={() => void placeOrder("sell")} disabled={authLoading}>
+                Sell <span aria-hidden="true">↓</span>
+              </button>
+            </div>
+            <p>{user ? "Paper trading only. No live orders or funds." : "Sign in to place paper trades."}</p>
+          </section>
+
           {tradeTicketOpen && (
             <>
               <button
@@ -631,12 +767,15 @@ function App() {
             <article className="metric-card balance-card">
               <div className="metric-heading"><span>Total account value</span><span className="metric-icon">◈</span></div>
               <strong className="metric-value">{formatMoney(portfolio.equity)}</strong>
-              <div className="metric-foot"><span className="neutral-change">Paper account</span><span>Starting balance {formatMoney(25000)}</span></div>
+              <div className="metric-foot"><span className="neutral-change">Paper account</span><span>Starting balance {formatUsdt(25000)}</span></div>
               <div className="mini-chart" aria-hidden="true"><svg viewBox="0 0 220 44" preserveAspectRatio="none"><path d="M0 33 C17 28 24 31 39 25 S62 20 73 25 S95 17 111 19 S131 26 146 16 S166 18 179 10 S205 13 220 4" /><path className="chart-fill" d="M0 33 C17 28 24 31 39 25 S62 20 73 25 S95 17 111 19 S131 26 146 16 S166 18 179 10 S205 13 220 4 V44 H0Z" /></svg></div>
             </article>
             <article className="metric-card">
-              <div className="metric-heading"><span>Available cash</span><span className="metric-icon mint-icon">$</span></div>
-              <strong className="metric-value">{formatMoney(visibleAccount.cash)}</strong>
+              <div className="metric-heading"><span>Available cash (USDT)</span><span className="metric-icon mint-icon">$</span></div>
+              <strong className="metric-value">
+                {visibleAccount.cash.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 })}
+                <small className="value-unit"> USDT</small>
+              </strong>
               <div className="metric-foot"><span className="metric-caption">Ready to trade</span><span className="cash-track"><i style={{ width: `${Math.min(100, Math.max(0, visibleAccount.cash / 250))}%` }} /></span></div>
             </article>
             <article className="metric-card">
@@ -649,6 +788,77 @@ function App() {
               <strong className={`metric-value ${portfolio.unrealized < 0 ? "negative" : ""}`}>{portfolio.unrealized >= 0 ? "+" : ""}{formatMoney(portfolio.unrealized)}</strong>
               <div className="metric-foot"><span className="metric-caption">Based on demo prices</span><span className="neutral-change">Not live data</span></div>
             </article>
+          </section>
+
+          <section className="panel cash-management-panel" id="cash-management" aria-labelledby="cash-management-title">
+            <div className="cash-management-header">
+              <div>
+                <h2 id="cash-management-title">Paper USDT account</h2>
+                <p>Simulated balance only. No real funds are received or sent.</p>
+              </div>
+              <strong className="cash-management-balance">{formatUsdt(visibleAccount.cash)}</strong>
+            </div>
+            <div className="cash-management-actions">
+              <button type="button" onClick={() => openCashAction("deposit")} disabled={authLoading}>
+                Deposit USDT
+              </button>
+              <button type="button" onClick={() => openCashAction("withdrawal")} disabled={authLoading}>
+                Withdraw USDT
+              </button>
+            </div>
+            {!user && <p className="cash-management-hint">Sign in to manage your personal simulated balance.</p>}
+            {cashAction && user && (
+              <form className="cash-transaction-form" onSubmit={submitCashTransaction}>
+                <label htmlFor="cash-amount">
+                  {cashAction === "deposit" ? "Deposit amount" : "Withdrawal amount"}
+                </label>
+                <div className="cash-amount-field">
+                  <input
+                    id="cash-amount"
+                    type="number"
+                    inputMode="decimal"
+                    min="0.01"
+                    step="0.01"
+                    required
+                    value={cashAmount}
+                    onChange={(event) => setCashAmount(event.target.value)}
+                  />
+                  <span>USDT</span>
+                </div>
+                {cashAction === "withdrawal" && (
+                  <p className="cash-management-hint">Available to withdraw: {formatUsdt(visibleAccount.cash)}</p>
+                )}
+                {cashError && <p className="cash-transaction-error" role="alert">{cashError}</p>}
+                <div className="cash-transaction-actions">
+                  <button type="button" className="cash-cancel-button" onClick={() => setCashAction(null)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="cash-confirm-button">
+                    Confirm {cashAction === "deposit" ? "deposit" : "withdrawal"}
+                  </button>
+                </div>
+              </form>
+            )}
+            <div className="cash-activity">
+              <h3>Recent cash activity</h3>
+              {(visibleAccount.cashTransactions ?? []).length === 0 ? (
+                <p className="cash-management-hint">No deposits or withdrawals yet.</p>
+              ) : (
+                <ul>
+                  {(visibleAccount.cashTransactions ?? []).slice(0, 5).map((transaction) => (
+                    <li key={transaction.id}>
+                      <span>
+                        <strong>{transaction.type === "deposit" ? "Deposit" : "Withdrawal"}</strong>
+                        <small>{new Date(transaction.createdAt).toLocaleString()}</small>
+                      </span>
+                      <strong className={transaction.type === "deposit" ? "positive" : "negative"}>
+                        {transaction.type === "deposit" ? "+" : "-"}{formatUsdt(transaction.amount)}
+                      </strong>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </section>
 
           <section className="panel okx-portfolio-panel" id="okx-portfolio" aria-labelledby="okx-portfolio-title">
@@ -861,6 +1071,17 @@ function App() {
 function MarketChart({ asset }: { asset: Asset }) {
   const chartContainer = useRef<HTMLDivElement>(null);
   const [chartLoadError, setChartLoadError] = useState(false);
+  const [isCompact, setIsCompact] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(max-width: 640px)").matches,
+  );
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(max-width: 640px)");
+    const updateLayout = () => setIsCompact(mediaQuery.matches);
+    updateLayout();
+    mediaQuery.addEventListener("change", updateLayout);
+    return () => mediaQuery.removeEventListener("change", updateLayout);
+  }, []);
 
   useEffect(() => {
     const container = chartContainer.current;
@@ -894,17 +1115,17 @@ function MarketChart({ asset }: { asset: Asset }) {
         calendar: false,
         details: false,
         hide_side_toolbar: true,
-        hide_top_toolbar: false,
+        hide_top_toolbar: isCompact,
         hide_legend: true,
         save_image: false,
         symbol: asset.tradingViewSymbol,
-        interval: "60",
+        interval: isCompact ? "1" : "60",
         timezone: "Etc/UTC",
-        theme: "light",
+        theme: isCompact ? "dark" : "light",
         style: "1",
         locale: "en",
         enable_publishing: false,
-        withdateranges: true,
+        withdateranges: !isCompact,
         range: "1D",
         autosize: true,
       });
@@ -918,7 +1139,7 @@ function MarketChart({ asset }: { asset: Asset }) {
       if (script && handleScriptError) script.removeEventListener("error", handleScriptError);
       container.replaceChildren();
     };
-  }, [asset.tradingViewSymbol]);
+  }, [asset.tradingViewSymbol, isCompact]);
 
   return (
     <div className="chart-area">
@@ -1002,7 +1223,7 @@ function TradeTicket({
         </div>
         <div className="trade-summary secondary-summary">
           <span>{side === "buy" ? "Buying power" : "Available to sell"}</span>
-          <strong>{side === "buy" ? formatMoney(account.cash) : `${formatQuantity(heldQuantity)} units`}</strong>
+          <strong>{side === "buy" ? formatUsdt(account.cash) : `${formatQuantity(heldQuantity)} units`}</strong>
         </div>
         <button className={`submit-trade ${side}`} type="submit">{isAuthenticated ? `${side === "buy" ? "Buy" : "Sell"} ${asset.symbol}` : "Sign in to trade"}<span>→</span></button>
         <p className="ticket-disclaimer">Demo execution only. This will not place a real order.</p>

@@ -34,20 +34,66 @@ export interface PaperOrder {
   createdAt: string;
 }
 
+export type CashTransactionType = "deposit" | "withdrawal";
+
+export interface CashTransaction {
+  id: string;
+  type: CashTransactionType;
+  amount: number;
+  createdAt: string;
+}
+
 export interface Account {
   cash: number;
   positions: Position[];
   orders: PaperOrder[];
+  cashTransactions?: CashTransaction[];
 }
 
 export type PlaceOrderResult =
   | { ok: true; account: Account; order: PaperOrder }
   | { ok: false; error: string };
 
+export type CashTransactionResult =
+  | { ok: true; account: Account; transaction: CashTransaction }
+  | { ok: false; error: string };
+
 export const startingCash = 25000;
 
 export function createAccount(): Account {
-  return { cash: startingCash, positions: [], orders: [] };
+  return { cash: startingCash, positions: [], orders: [], cashTransactions: [] };
+}
+
+export function changePaperCash(
+  account: Account,
+  type: CashTransactionType,
+  amount: number,
+  id: string = crypto.randomUUID(),
+  createdAt = new Date().toISOString(),
+): CashTransactionResult {
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { ok: false, error: "Enter an amount greater than zero." };
+  }
+
+  if (type === "withdrawal" && amount > account.cash) {
+    return { ok: false, error: "Withdrawal exceeds your available paper cash." };
+  }
+
+  const cash = account.cash + (type === "deposit" ? amount : -amount);
+  if (!Number.isFinite(cash) || cash < 0) {
+    return { ok: false, error: "This cash transaction would make your balance invalid." };
+  }
+
+  const transaction: CashTransaction = { id, type, amount, createdAt };
+  return {
+    ok: true,
+    account: {
+      ...account,
+      cash,
+      cashTransactions: [transaction, ...(account.cashTransactions ?? [])],
+    },
+    transaction,
+  };
 }
 
 export function placePaperOrder(
@@ -110,6 +156,7 @@ export function placePaperOrder(
       cash: account.cash + (side === "sell" ? total : -total),
       positions: nextPositions,
       orders: [order, ...account.orders],
+      cashTransactions: [...(account.cashTransactions ?? [])],
     },
     order,
   };
