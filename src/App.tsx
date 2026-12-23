@@ -156,6 +156,7 @@ function App() {
   const [notice, setNotice] = useState("");
   const [tradeTicketOpen, setTradeTicketOpen] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(isSupabaseConfigured);
   const [authError, setAuthError] = useState("");
   const [accountOwnerId, setAccountOwnerId] = useState<string | null>(null);
   const [accountLoadError, setAccountLoadError] = useState("");
@@ -270,6 +271,7 @@ function App() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
       setUser(session?.user ?? null);
+      setAuthLoading(false);
       setAuthError("");
     });
 
@@ -281,10 +283,12 @@ function App() {
       } else {
         setUser(data.session?.user ?? null);
       }
+      setAuthLoading(false);
     }).catch((error: unknown) => {
       if (!active) return;
       console.error("Could not restore the Supabase session.", error);
       setAuthError("Your sign-in session could not be restored. Please try again.");
+      setAuthLoading(false);
     });
 
     return () => {
@@ -579,9 +583,16 @@ function App() {
                     type="button"
                     aria-expanded={tradeTicketOpen}
                     aria-controls="trade-ticket"
-                    onClick={() => setTradeTicketOpen(true)}
+                    disabled={authLoading}
+                    onClick={() => {
+                      if (!user) {
+                        router.push("/login");
+                        return;
+                      }
+                      setTradeTicketOpen(true);
+                    }}
                   >
-                    Place trade
+                    {authLoading ? "Checking sign-in…" : user ? "Place trade" : "Sign in to trade"}
                   </button>
                 </div>
               </div>
