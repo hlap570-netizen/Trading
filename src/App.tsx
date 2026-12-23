@@ -16,15 +16,6 @@ import {
   type Position,
 } from "./trading";
 import type { OkxPortfolioSnapshot } from "./okx-portfolio";
-import {
-  getOkxInstrument,
-  mergeOkxCandle,
-  okxBars,
-  parseOkxCandle,
-  parseOkxMarketSnapshot,
-  type OkxBar,
-  type OkxCandle,
-} from "./okx-market";
 
 const storageKey = "northstar-paper-account";
 const accountLoadMessage =
@@ -103,19 +94,6 @@ function formatQuantity(value: number): string {
 
 function formatBtc(value: number): string {
   return value.toLocaleString("en-US", { maximumFractionDigits: 8 });
-}
-
-function formatChartPrice(value: number): string {
-  const decimals = value >= 100 ? 2 : value >= 1 ? 4 : 6;
-  return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: decimals });
-}
-
-function formatChartTime(timestamp: number, bar: OkxBar): string {
-  const date = new Date(timestamp);
-  if (bar === "1D") {
-    return `${String(date.getUTCMonth() + 1).padStart(2, "0")}/${String(date.getUTCDate()).padStart(2, "0")}`;
-  }
-  return `${String(date.getUTCHours()).padStart(2, "0")}:${String(date.getUTCMinutes()).padStart(2, "0")}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -417,7 +395,6 @@ function App() {
   const demoAccount = useMemo(createAccount, []);
   const visibleAccount = user ? account : demoAccount;
   const selectedAsset = assets.find((asset) => asset.symbol === selectedSymbol) ?? assets[0];
-  const selectedOkxInstrument = getOkxInstrument(selectedSymbol);
   const tradeAsset = selectedSymbol === "BTCUSD" && okxPortfolio
     ? { ...selectedAsset, price: okxPortfolio.marketPrice }
     : selectedAsset;
@@ -578,7 +555,7 @@ function App() {
           <section className="trade-layout" id="markets">
             <article className="panel market-panel">
               <div className="panel-header market-chart-header">
-                <div><h2>OKX live market chart</h2><p>Live OKX spot candles · BTCUSD orders use Demo mode</p></div>
+                <div><h2>Market chart</h2><p>TradingView data · BTCUSD trades use OKX Demo when connected</p></div>
                 <div className="market-chart-controls">
                   <label className="market-symbol-select">
                     <span>Instrument</span>
@@ -591,9 +568,7 @@ function App() {
                       ))}
                     </select>
                   </label>
-                  <span className={`live-label ${selectedOkxInstrument ? "" : "live-label-unavailable"}`}>
-                    <span className="status-dot" />{selectedOkxInstrument ? "OKX LIVE" : "NO OKX PAIR"}
-                  </span>
+                  <span className="live-label"><span className="status-dot" />TRADINGVIEW</span>
                   {selectedSymbol === "BTCUSD" && (
                     <span className={`okx-status ${okxConfigured ? "connected" : ""}`}>
                       OKX {okxStatus}
@@ -613,7 +588,7 @@ function App() {
               <div className="market-content">
                 <MarketChart asset={selectedAsset} />
               </div>
-              <p className="market-disclaimer">Live candles come from OKX. BTCUSD orders use the OKX Demo account; other instruments remain paper-only.</p>
+              <p className="market-disclaimer">TradingView chart data may be delayed. BTCUSD OKX demo trades are separate from your paper account.</p>
             </article>
 
           </section>
@@ -873,275 +848,85 @@ function App() {
 }
 
 function MarketChart({ asset }: { asset: Asset }) {
-  const marketInstrument = getOkxInstrument(asset.symbol);
-  const [bar, setBar] = useState<OkxBar>("1m");
-  const [candles, setCandles] = useState<OkxCandle[]>([]);
-  const [chartStatus, setChartStatus] = useState("CONNECTING");
-  const [chartError, setChartError] = useState("");
+  const chartContainer = useRef<HTMLDivElement>(null);
+  const [chartLoadError, setChartLoadError] = useState(false);
 
   useEffect(() => {
-    let active = true;
-    let socket: WebSocket | null = null;
-    let reconnectTimer: number | null = null;
-    const channel = `candle${bar}`;
+    const container = chartContainer.current;
+    if (!container) return;
 
-    if (!marketInstrument) {
-      setCandles([]);
-      setChartStatus("UNAVAILABLE");
-      setChartError("");
-      return () => {
-        active = false;
-      };
-    }
-    const activeInstrument = marketInstrument;
+    setChartLoadError(false);
 
-    setCandles([]);
-    setChartStatus("CONNECTING");
-    setChartError("");
+    let script: HTMLScriptElement | null = null;
+    let handleScriptError: (() => void) | null = null;
+    const insertionFrame = window.requestAnimationFrame(() => {
+      container.replaceChildren();
 
-    function scheduleReconnect() {
-      if (!active || reconnectTimer !== null) return;
-      reconnectTimer = window.setTimeout(() => {
-        reconnectTimer = null;
-        connect();
-      }, 5000);
-    }
+      const widget = document.createElement("div");
+      widget.className = "tradingview-widget-container__widget";
 
-    function connect() {
-      if (!active) return;
-      setChartStatus("CONNECTING");
+      const attribution = document.createElement("div");
+      attribution.className = "tradingview-widget-copyright";
+      const attributionLink = document.createElement("a");
+      attributionLink.href = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(asset.tradingViewSymbol)}`;
+      attributionLink.target = "_blank";
+      attributionLink.rel = "noopener nofollow";
+      attributionLink.textContent = "View chart on TradingView";
+      attribution.append(attributionLink);
 
-      let nextSocket: WebSocket;
-      try {
-        nextSocket = new WebSocket("wss://wspap.okx.com/ws/v5/business");
-      } catch (error) {
-        console.error("Could not open the OKX market-data socket.", error);
-        setChartError("OKX live feed could not connect; retrying.");
-        setChartStatus("RECONNECTING");
-        scheduleReconnect();
-        return;
-      }
+      script = document.createElement("script");
+      script.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js";
+      script.async = true;
+      script.type = "text/javascript";
+      script.textContent = JSON.stringify({
+        allow_symbol_change: false,
+        calendar: false,
+        details: false,
+        hide_side_toolbar: true,
+        hide_top_toolbar: false,
+        hide_legend: true,
+        save_image: false,
+        symbol: asset.tradingViewSymbol,
+        interval: "60",
+        timezone: "Etc/UTC",
+        theme: "light",
+        style: "1",
+        locale: "en",
+        enable_publishing: false,
+        withdateranges: true,
+        range: "1D",
+        autosize: true,
+      });
 
-      socket = nextSocket;
-      nextSocket.onopen = () => {
-        nextSocket.send(JSON.stringify({
-          op: "subscribe",
-          args: [{ channel, instId: activeInstrument.instId }],
-        }));
-      };
-      nextSocket.onmessage = (event: MessageEvent<unknown>) => {
-        if (typeof event.data !== "string" || event.data === "pong") return;
-
-        let message: unknown;
-        try {
-          message = JSON.parse(event.data);
-        } catch (error) {
-          console.error("Could not parse an OKX market-data message.", error);
-          setChartError("OKX sent an unreadable market update.");
-          return;
-        }
-        if (!isRecord(message)) return;
-
-        if (message.event === "error") {
-          const messageText = typeof message.msg === "string" ? message.msg : "OKX rejected the live chart subscription.";
-          setChartError(messageText);
-          setChartStatus("ERROR");
-          return;
-        }
-        if (message.event === "subscribe") {
-          setChartError("");
-          setChartStatus("LIVE");
-          return;
-        }
-        if (
-          !isRecord(message.arg) ||
-          message.arg.channel !== channel ||
-          message.arg.instId !== activeInstrument.instId ||
-          !Array.isArray(message.data)
-        ) {
-          return;
-        }
-
-        const updates = message.data.map(parseOkxCandle);
-        if (updates.some((candle) => candle === null)) {
-          setChartError("OKX sent invalid live candle data.");
-          return;
-        }
-        const validUpdates = updates.filter((candle): candle is OkxCandle => candle !== null);
-        setCandles((current) => validUpdates.reduce(
-          (result, candle) => mergeOkxCandle(result, candle),
-          current,
-        ));
-        setChartError("");
-        setChartStatus("LIVE");
-      };
-      nextSocket.onerror = () => {
-        if (!active) return;
-        setChartError("OKX live feed disconnected; retrying.");
-        setChartStatus("RECONNECTING");
-      };
-      nextSocket.onclose = () => {
-        if (!active) return;
-        setChartStatus("RECONNECTING");
-        scheduleReconnect();
-      };
-    }
-
-    async function loadHistory() {
-      try {
-        const query = new URLSearchParams({ symbol: asset.symbol, bar });
-        const response = await fetch(`/api/okx/market?${query}`, { cache: "no-store" });
-        const payload: unknown = await response.json();
-        if (!response.ok) throw new Error(responseError(payload, "Could not load OKX candle history."));
-        const snapshot = parseOkxMarketSnapshot(payload);
-        if (!snapshot || snapshot.instId !== activeInstrument.instId) {
-          throw new Error("OKX returned an invalid market chart snapshot.");
-        }
-        if (active) setCandles(snapshot.candles);
-      } catch (error) {
-        if (!active) return;
-        console.error("Could not load OKX candle history.", error);
-        setChartError(error instanceof Error ? error.message : "Could not load OKX candle history.");
-      }
-      if (active) connect();
-    }
-
-    void loadHistory();
+      handleScriptError = () => setChartLoadError(true);
+      script.addEventListener("error", handleScriptError);
+      container.append(widget, attribution, script);
+    });
     return () => {
-      active = false;
-      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
-      socket?.close();
+      window.cancelAnimationFrame(insertionFrame);
+      if (script && handleScriptError) script.removeEventListener("error", handleScriptError);
+      container.replaceChildren();
     };
-  }, [asset.symbol, bar, marketInstrument]);
+  }, [asset.tradingViewSymbol]);
 
-  const lastCandle = candles[candles.length - 1];
   return (
     <div className="chart-area">
       <div className="chart-topline">
-        <div>
-          <span className="chart-symbol">{asset.symbol}</span>
-          <span className="chart-market-name">{marketInstrument?.description ?? "No matching OKX spot pair"}</span>
-        </div>
-        <div className="chart-price-status">
-          {lastCandle && <strong>{formatChartPrice(lastCandle.close)} USDT</strong>}
-          <span className={`chart-stream-status ${chartStatus.toLowerCase()}`}><i />{chartStatus}</span>
+        <div><span className="chart-symbol">{asset.symbol}</span><span className="chart-market-name">{asset.name}</span></div>
+        <span className="chart-provider">TradingView</span>
+      </div>
+      <div className="tradingview-chart-frame">
+        <div className="tradingview-embed-boundary">
+          <div
+            className="tradingview-widget-container"
+            ref={chartContainer}
+            role="region"
+            aria-label={`TradingView chart for ${asset.symbol}`}
+          />
         </div>
       </div>
-
-      {marketInstrument ? (
-        <>
-          <div className="chart-toolbar">
-            <div className="chart-timeframes" role="group" aria-label="Candle interval">
-              {okxBars.map((interval) => (
-                <button
-                  key={interval}
-                  type="button"
-                  className={bar === interval ? "selected" : ""}
-                  aria-pressed={bar === interval}
-                  onClick={() => setBar(interval)}
-                >
-                  {interval}
-                </button>
-              ))}
-            </div>
-            <span className="chart-provider">{marketInstrument.instId} · OKX SPOT</span>
-          </div>
-          <div className="okx-chart-frame">
-            <CandlestickSvg candles={candles} bar={bar} />
-          </div>
-          {chartError && <p className="chart-load-error" role="alert">{chartError}</p>}
-        </>
-      ) : (
-        <div className="okx-chart-empty" role="status">
-          <strong>Live OKX chart unavailable for {asset.symbol}</strong>
-          <p>OKX spot charts are currently mapped for BTCUSD, ETHUSD, and XAUUSD (XAUT-USDT). EURUSD and GBPUSD remain paper-only.</p>
-        </div>
-      )}
+      {chartLoadError && <p className="chart-load-error" role="alert">TradingView could not load. Check your connection or open the chart directly.</p>}
     </div>
-  );
-}
-
-function CandlestickSvg({ candles, bar }: { candles: OkxCandle[]; bar: OkxBar }) {
-  if (candles.length === 0) {
-    return <div className="okx-chart-empty" role="status">Waiting for OKX candle data…</div>;
-  }
-
-  const left = 12;
-  const right = 900;
-  const top = 16;
-  const priceBottom = 336;
-  const volumeTop = 368;
-  const volumeBottom = 430;
-  const highest = Math.max(...candles.map((candle) => candle.high));
-  const lowest = Math.min(...candles.map((candle) => candle.low));
-  const range = Math.max(highest - lowest, highest * 0.0001);
-  const paddedHigh = highest + range * 0.04;
-  const paddedLow = lowest - range * 0.04;
-  const priceRange = paddedHigh - paddedLow;
-  const maxVolume = Math.max(...candles.map((candle) => candle.volume), 1);
-  const chartWidth = right - left;
-  const step = chartWidth / candles.length;
-  const bodyWidth = Math.max(2, Math.min(9, step * 0.62));
-  const priceY = (value: number) => top + ((paddedHigh - value) / priceRange) * (priceBottom - top);
-  const lastCandle = candles[candles.length - 1];
-
-  return (
-    <svg className="okx-candlestick-chart" viewBox="0 0 1000 450" role="img" aria-label={`Live OKX ${bar} candlestick chart`}>
-      {Array.from({ length: 5 }, (_, index) => {
-        const value = paddedHigh - (priceRange * index) / 4;
-        const y = priceY(value);
-        return (
-          <g className="chart-grid-line" key={`grid-${index}`}>
-            <line x1={left} x2={right} y1={y} y2={y} />
-            <text x={right + 12} y={y + 3}>{formatChartPrice(value)}</text>
-          </g>
-        );
-      })}
-      {candles.map((candle, index) => {
-        const x = left + step * (index + 0.5);
-        const openY = priceY(candle.open);
-        const closeY = priceY(candle.close);
-        const isUp = candle.close >= candle.open;
-        const volumeHeight = (candle.volume / maxVolume) * (volumeBottom - volumeTop);
-        return (
-          <g className={isUp ? "chart-candle-up" : "chart-candle-down"} key={candle.timestamp}>
-            <line className="chart-wick" x1={x} x2={x} y1={priceY(candle.high)} y2={priceY(candle.low)} />
-            <rect
-              className="chart-candle-body"
-              x={x - bodyWidth / 2}
-              y={Math.min(openY, closeY)}
-              width={bodyWidth}
-              height={Math.max(1, Math.abs(openY - closeY))}
-              rx="0.5"
-            />
-            <rect
-              className="chart-volume-bar"
-              x={x - bodyWidth / 2}
-              y={volumeBottom - volumeHeight}
-              width={bodyWidth}
-              height={Math.max(1, volumeHeight)}
-            />
-          </g>
-        );
-      })}
-      {lastCandle && (
-        <>
-          <line className="chart-current-price" x1={left} x2={right} y1={priceY(lastCandle.close)} y2={priceY(lastCandle.close)} />
-          <rect className="chart-current-price-label" x={right + 5} y={priceY(lastCandle.close) - 9} width="86" height="18" rx="3" />
-          <text className="chart-current-price-text" x={right + 10} y={priceY(lastCandle.close) + 3}>{formatChartPrice(lastCandle.close)}</text>
-        </>
-      )}
-      {Array.from({ length: Math.min(4, candles.length) }, (_, tickIndex) => {
-        const index = Math.round((candles.length - 1) * (tickIndex / Math.max(1, Math.min(4, candles.length) - 1)));
-        const candle = candles[index];
-        return (
-          <text className="chart-time-label" key={`time-${candle.timestamp}`} x={left + step * (index + 0.5)} y="448" textAnchor="middle">
-            {formatChartTime(candle.timestamp, bar)}
-          </text>
-        );
-      })}
-      <text className="chart-volume-label" x={left} y={volumeTop - 7}>VOLUME</text>
-    </svg>
   );
 }
 
