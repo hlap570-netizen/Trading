@@ -913,7 +913,7 @@ function MarketChart({ asset }: { asset: Asset }) {
 
       let nextSocket: WebSocket;
       try {
-        nextSocket = new WebSocket("wss://wspap.okx.com/ws/v5/public");
+        nextSocket = new WebSocket("wss://wspap.okx.com/ws/v5/business");
       } catch (error) {
         console.error("Could not open the OKX market-data socket.", error);
         setChartError("OKX live feed could not connect; retrying.");
